@@ -1,0 +1,19 @@
+{
+ "source": "ff37fb8efd188a94",
+ "version": "0.1.2",
+ "date": "2026-12-31",
+ "checks": {
+  "unity_build": {
+   "status": "PASSED",
+   "detail": "Unity 6000.7.1f1, Windows 64-bit, no errors"
+  },
+  "update_handover": {
+   "status": "PASSED",
+   "detail": "Real programs on Windows, 20 s, files verified, player's own file kept, backup kept"
+  },
+  "built_game_match": {
+   "status": "PASSED",
+   "detail": "Installed copy, keyboard against CPU, start to result; 165 fps, slowest frame 6 ms, about 240 MB measured on the previous build of this version"
+  }
+ }
+}
