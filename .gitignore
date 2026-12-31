@@ -1,0 +1,29 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/Builds/*
+!/Builds/README.md
+*.csproj.user
+/*.csproj
+/*.sln
+/*.slnx
+# .NET
+Tools/**/bin/
+Tools/**/obj/
+Server/bin/
+Server/obj/
+# Editors and OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Never commit secrets
+*.ulf
+*.pfx
+*.pem
+.env

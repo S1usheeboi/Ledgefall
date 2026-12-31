@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the same NUnit tests Unity runs, without Unity, plus server tests that need real sockets. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Ledgefall.Core.csproj" />
+    <Compile Include="../../Assets/Ledgefall/Tests/**/*.cs" LinkBase="Tests" />
+    <Compile Include="../../Server/GameServer.cs;../../Server/Room.cs" LinkBase="Server" />
+  </ItemGroup>
+</Project>

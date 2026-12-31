@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compiles the engine-free game code exactly as Unity does (C# 9, .NET Standard 2.1). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Ledgefall/Simulation/**/*.cs" />
+    <Compile Include="../../Assets/Ledgefall/Netcode/**/*.cs" />
+    <Compile Include="../../Assets/Ledgefall/Client/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The server compiles the very same simulation source files as the game. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <AssemblyName>ledgefall-server</AssemblyName>
+    <RootNamespace>Ledgefall.Server</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/Ledgefall/Simulation/**/*.cs" LinkBase="Simulation" />
+    <Compile Include="../Assets/Ledgefall/Netcode/**/*.cs" LinkBase="Netcode" />
+  </ItemGroup>
+</Project>
