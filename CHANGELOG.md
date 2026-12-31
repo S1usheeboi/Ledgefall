@@ -4,6 +4,10 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+- The game now checks this repository for updates.
+- Unity menu: Build Release Package.
+
 ## [0.1.1] - 2026-12-31
 - The version number shows in the bottom right corner of every screen, including matches.
 - Unity menu: Build and Copy to Desktop.

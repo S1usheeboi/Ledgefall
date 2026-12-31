@@ -14,7 +14,7 @@
 - Pull requests opened by the release workflow do not trigger other workflows. Close and reopen the pull request to run its checks.
 
 ## Without GitHub Actions
-Build in Unity, zip the *contents* of `Builds/Windows` as `Ledgefall-Windows-x64-vX.Y.Z.zip`, create `SHA256SUMS.txt` with a line `<sha256>  <zip name>`, and attach both to a release tagged `vX.Y.Z`.
+In Unity choose **Ledgefall > Build Release Package**. Attach both files from `Builds/Release` to a GitHub release tagged `vX.Y.Z`.
 
 ## How updating works for players
 1. At launch the game asks GitHub for the latest stable release. This can be turned off in Settings.
