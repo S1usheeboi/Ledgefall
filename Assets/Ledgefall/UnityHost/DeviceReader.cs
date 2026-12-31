@@ -27,8 +27,15 @@ namespace Ledgefall.UnityHost
         public string TakeTyped() { string s = _typed.ToString(); _typed.Clear(); return s; }
         private void OnText(char c) => _typed.Append(c);
 
-        /// <param name="fresh">True for the first simulation tick of a rendered frame. Very short presses are only reported there.</param>
-        public List<DeviceState> Read(bool fresh)
+        /// <summary>Devices for one game tick.</summary>
+        public List<DeviceState> Commit()
+        {
+            foreach (var d in _list) d.Commit();
+            return _list;
+        }
+
+        /// <summary>Reads the hardware. Call exactly once per rendered frame.</summary>
+        public void Sample()
         {
             _list.Clear();
             var keyboard = Keyboard.current;
@@ -42,11 +49,11 @@ namespace Ledgefall.UnityHost
             {
                 var left = State(KeysLeftId, DeviceKind.KeysLeft, "Keyboard, left hand");
                 var right = State(KeysRightId, DeviceKind.KeysRight, "Keyboard, right hand");
-                foreach (var (code, key) in _keys) left.Down[(int)code] = right.Down[(int)code] = Pressed(keyboard[key], fresh);
+                foreach (var (code, key) in _keys) { Take(left, code, keyboard[key]); Take(right, code, keyboard[key]); }
                 var mouse = Mouse.current;
-                left.Down[(int)Code.MouseLeft] = mouse != null && Pressed(mouse.leftButton, fresh);
-                left.Down[(int)Code.MouseRight] = mouse != null && Pressed(mouse.rightButton, fresh);
-                left.Down[(int)Code.MouseMiddle] = mouse != null && Pressed(mouse.middleButton, fresh);
+                if (mouse != null) Take(left, Code.MouseLeft, mouse.leftButton);
+                if (mouse != null) Take(left, Code.MouseRight, mouse.rightButton);
+                if (mouse != null) Take(left, Code.MouseMiddle, mouse.middleButton);
             }
 
             int number = 0;
@@ -55,7 +62,7 @@ namespace Ledgefall.UnityHost
                 var s = State(100 + pad.deviceId, DeviceKind.Pad, "Controller " + ++number);
                 string about = (pad.description.manufacturer + " " + pad.description.product + " " + pad.layout).ToLowerInvariant();
                 s.Family = about.Contains("sony") || about.Contains("dualshock") || about.Contains("dualsense") || about.Contains("playstation") ? "playstation" : "xbox";
-                void Set(Code c, ButtonControl b) => s.Down[(int)c] = Pressed(b, fresh);
+                void Set(Code c, ButtonControl b) => Take(s, c, b);
                 Set(Code.PadSouth, pad.buttonSouth); Set(Code.PadEast, pad.buttonEast); Set(Code.PadWest, pad.buttonWest); Set(Code.PadNorth, pad.buttonNorth);
                 Set(Code.PadL1, pad.leftShoulder); Set(Code.PadR1, pad.rightShoulder); Set(Code.PadL2, pad.leftTrigger); Set(Code.PadR2, pad.rightTrigger);
                 Set(Code.PadL3, pad.leftStickButton); Set(Code.PadR3, pad.rightStickButton); Set(Code.PadStart, pad.startButton); Set(Code.PadSelect, pad.selectButton);
@@ -74,12 +81,11 @@ namespace Ledgefall.UnityHost
                 var order = new[] { Code.PadSouth, Code.PadEast, Code.PadWest, Code.PadNorth, Code.PadL1, Code.PadR1, Code.PadL2, Code.PadR2, Code.PadSelect, Code.PadStart };
                 int n = 0;
                 foreach (var control in stick.allControls)
-                    if (n < order.Length && control is ButtonControl b && control.parent == stick) s.Down[(int)order[n++]] = Pressed(b, fresh);
+                    if (n < order.Length && control is ButtonControl b && control.parent == stick) Take(s, order[n++], b);
             }
-            return _list;
         }
 
-        private static bool Pressed(ButtonControl b, bool fresh) => b.isPressed || fresh && b.wasPressedThisFrame;
+        private static void Take(DeviceState s, Code c, ButtonControl b) => s.Sample(c, b.isPressed, b.wasPressedThisFrame);
 
         private DeviceState State(int id, DeviceKind kind, string name)
         {

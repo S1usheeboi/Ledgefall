@@ -1,0 +1,34 @@
+# Step 1 of a release: opens a pull request that raises the version and updates the changelog.
+# Merging that pull request is the approval; release.yml does the rest.
+name: Prepare release
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which number to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Raise the version
+        id: bump
+        run: echo "version=$(python3 Tools/release.py bump '${{ inputs.bump }}')" >> "$GITHUB_OUTPUT"
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/v$VERSION"
+          git commit -am "Release v$VERSION"
+          git push -u origin "release/v$VERSION"
+          python3 Tools/release.py notes > notes.md
+          gh pr create --title "Release v$VERSION" --body-file notes.md --base main

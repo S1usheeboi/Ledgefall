@@ -1,0 +1,58 @@
+# Step 2 of a release: runs when VERSION changes on main. Nothing becomes public unless every step passes.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  publish:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        run: |
+          echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+          if gh release view "v$(cat VERSION)" >/dev/null 2>&1; then echo "This version is already released."; exit 1; fi
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-
+      - name: Build Windows
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          buildMethod: Ledgefall.Editor.BuildTools.BuildWindows
+          versioning: None
+          allowDirtyBuild: true
+          # Needed only while GameCI has no image for this Unity version. See Documentation/RELEASING.md.
+          customImage: ${{ vars.UNITY_IMAGE }}
+      - name: Package
+        run: |
+          test -f Builds/Windows/Ledgefall.exe
+          test -f Builds/Windows/ledgefall-files.txt
+          mkdir out
+          (cd Builds/Windows && zip -qr "$GITHUB_WORKSPACE/out/Ledgefall-Windows-x64-v$VERSION.zip" .)
+          dotnet publish -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o server Server
+          (cd server && zip -qr "$GITHUB_WORKSPACE/out/Ledgefall-Server-linux-x64-v$VERSION.zip" .)
+          (cd out && sha256sum *.zip > SHA256SUMS.txt)
+          python3 Tools/release.py notes > notes.md
+      # A draft first, made public only after every file has uploaded, so players never see half a release.
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" out/* --draft --target "$GITHUB_SHA" --title "Ledgefall v$VERSION" --notes-file notes.md
+          gh release edit "v$VERSION" --draft=false --latest

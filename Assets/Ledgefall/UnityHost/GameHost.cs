@@ -88,16 +88,15 @@ namespace Ledgefall.UnityHost
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (Mathf.Abs(dt - Step) < 0.0025f) dt = Step; // On a 60 Hz screen this gives exactly one tick per picture.
             _owed += dt;
-            bool fresh = true;
+            _devices.Sample();
             while (_owed >= Step - 0.0001f)
             {
                 _owed -= Step;
-                if (fresh) _app.Typed = _devices.TakeTyped();
-                _app.Tick(_devices.Read(fresh));
-                fresh = false;
+                _app.Typed = _devices.TakeTyped();
+                _app.Tick(_devices.Commit());
             }
             _app.Draw(_list);
-            _renderer.Draw(_list);
+            _renderer.Draw(_list, _camera.pixelHeight / DrawList.Height);
             _audio.Update();
         }
 

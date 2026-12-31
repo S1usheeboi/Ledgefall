@@ -70,6 +70,7 @@ namespace Ledgefall.Client
         private static void Skyline(DrawList d, int stage, float x, float baseY, float h, int i, Col c, int layer, Look k, float time)
         {
             float top = baseY + h;
+            if (stage != 0) d.Rect(x, baseY - 390, stage == 1 ? 170 : stage == 2 ? 200 : 90, 800, c); // Foundations, for when the camera looks low.
             switch (stage)
             {
                 case 0: // Floating terraces with windmills

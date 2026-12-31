@@ -27,7 +27,7 @@ namespace UnityEngine
     public enum TextureFormat { RGBA32 } public enum TextureWrapMode { Clamp } public enum FilterMode { Bilinear } public enum SpriteMeshType { FullRect }
     public class Sprite : Object { public Bounds bounds; public static Sprite Create(Texture2D t, Rect r, Vector2 p, float ppu, uint e, SpriteMeshType m) => null; }
     public static class Mathf { public static float Sqrt(float a) => a; public static float Min(float a, float b) => a; public static float Max(float a, float b) => a; public static int Max(int a, int b) => a; public static float Abs(float a) => a; public static float Clamp01(float a) => a; public static int RoundToInt(float a) => 0; }
-    public class Camera : Behaviour { public static Camera[] allCameras; public bool orthographic; public float orthographicSize, depth; public CameraClearFlags clearFlags; public Color backgroundColor; public int cullingMask; public Rect rect; public Vector3 ScreenToWorldPoint(Vector3 v) => v; }
+    public class Camera : Behaviour { public static Camera[] allCameras; public int pixelHeight; public bool orthographic; public float orthographicSize, depth; public CameraClearFlags clearFlags; public Color backgroundColor; public int cullingMask; public Rect rect; public Vector3 ScreenToWorldPoint(Vector3 v) => v; }
     public enum CameraClearFlags { SolidColor } public class AudioListener : Behaviour { }
     public class AudioClip : Object { public static AudioClip Create(string n, int l, int c, int f, bool s) => null; public bool SetData(float[] d, int o) => true; }
     public class AudioSource : Behaviour { public bool playOnAwake, loop; public float volume, pitch; public AudioClip clip; public void Play() { } }

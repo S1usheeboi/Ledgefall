@@ -36,6 +36,23 @@ namespace Ledgefall.Client
         public string Family = "";
         public readonly bool[] Down = new bool[(int)Code.Count];
         public float LX, LY, RX, RY;
+        private readonly bool[] _held = new bool[(int)Code.Count], _tapped = new bool[(int)Code.Count];
+
+        /// <summary>
+        /// Call every rendered frame. Remembers presses until the next game tick, because on fast monitors a quick
+        /// tap can start and end between two ticks.
+        /// </summary>
+        public void Sample(Code code, bool held, bool pressedNow)
+        {
+            _held[(int)code] = held;
+            if (pressedNow) _tapped[(int)code] = true;
+        }
+
+        /// <summary>Call once per game tick, before the tick reads <see cref="Down"/>.</summary>
+        public void Commit()
+        {
+            for (int i = 0; i < Down.Length; i++) { Down[i] = _held[i] || _tapped[i]; _tapped[i] = false; }
+        }
     }
 
     public sealed class Bindings

@@ -1,0 +1,426 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Ledgefall.Client;
+using Ledgefall.Simulation;
+using NUnit.Framework;
+
+namespace Ledgefall.Tests
+{
+    public class ControllerTests
+    {
+        private static (InputHub, List<DeviceState>) Hub(params DeviceKind[] kinds)
+        {
+            var list = kinds.Select((k, i) => new DeviceState { Id = i + 1, Kind = k }).ToList();
+            var hub = new InputHub(new Bindings());
+            hub.Update(list);
+            return (hub, list);
+        }
+
+        [Test] public void PadButtonsMapToActions()
+        {
+            var (hub, d) = Hub(DeviceKind.Pad);
+            foreach (var (code, button) in new[] { (Code.PadSouth, Buttons.Jump), (Code.PadWest, Buttons.Light), (Code.PadNorth, Buttons.Heavy), (Code.PadEast, Buttons.Special), (Code.PadR1, Buttons.Shield), (Code.PadR2, Buttons.Shield), (Code.PadL1, Buttons.Grab) })
+            {
+                Array.Clear(d[0].Down, 0, d[0].Down.Length);
+                d[0].Down[(int)code] = true;
+                Assert.AreEqual(button, hub.Game(1).Buttons, code.ToString());
+            }
+        }
+
+        [Test] public void StickHasDeadZoneAndFullRange()
+        {
+            var (hub, d) = Hub(DeviceKind.Pad);
+            d[0].LX = 0.15f;
+            Assert.AreEqual((sbyte)0, hub.Game(1).X);
+            d[0].LX = 0.95f;
+            Assert.AreEqual((sbyte)100, hub.Game(1).X);
+            d[0].LX = 0.5f;
+            Assert.Greater((int)hub.Game(1).X, 20);
+            Assert.Less((int)hub.Game(1).X, 60);
+        }
+
+        [Test] public void RightStickThrowsAimedHeavies()
+        {
+            var (hub, d) = Hub(DeviceKind.Pad);
+            d[0].RY = 1;
+            Assert.IsTrue(hub.Game(1).Has(Buttons.Heavy));
+            Assert.AreEqual((sbyte)100, hub.Game(1).Y);
+        }
+
+        [Test] public void RebindingSwapsInsteadOfLosingActions()
+        {
+            var b = new Bindings();
+            b.Set(DeviceKind.Pad, GameAction.Jump, Code.PadWest);
+            Assert.AreEqual(Code.PadWest, b.Get(DeviceKind.Pad, GameAction.Jump));
+            Assert.AreEqual(Code.PadSouth, b.Get(DeviceKind.Pad, GameAction.Light));
+        }
+
+        [Test] public void DevicesStayIndependent()
+        {
+            var (hub, d) = Hub(DeviceKind.Pad, DeviceKind.Pad, DeviceKind.KeysLeft, DeviceKind.KeysRight);
+            d[1].Down[(int)Code.PadSouth] = true;
+            d[2].Down[(int)Code.F] = d[3].Down[(int)Code.F] = true;
+            Assert.AreEqual(Buttons.None, hub.Game(1).Buttons);
+            Assert.AreEqual(Buttons.Jump, hub.Game(2).Buttons);
+            Assert.AreEqual(Buttons.Light, hub.Game(3).Buttons);
+            Assert.AreEqual(Buttons.None, hub.Game(4).Buttons);
+        }
+
+        [Test] public void HotPluggingWhileHoldingAButtonDoesNothing()
+        {
+            var (hub, d) = Hub();
+            var pad = new DeviceState { Id = 9, Kind = DeviceKind.Pad };
+            pad.Down[(int)Code.PadSouth] = true;
+            d.Add(pad);
+            hub.Update(d);
+            Assert.AreEqual(0, hub.Navs.Count);
+            d.Clear();
+            hub.Update(d);
+            Assert.IsFalse(hub.Connected(9));
+            Assert.AreEqual(Buttons.None, hub.Game(9).Buttons);
+        }
+
+        [Test] public void TapsBetweenTicksAreNotLost()
+        {
+            var d = new DeviceState { Id = 1, Kind = DeviceKind.Pad };
+            d.Sample(Code.PadSouth, true, true);   // Pressed on one rendered frame...
+            d.Sample(Code.PadSouth, false, false); // ...and released on the next, before any tick.
+            d.Commit();
+            Assert.IsTrue(d.Down[(int)Code.PadSouth]);
+            d.Commit();
+            Assert.IsFalse(d.Down[(int)Code.PadSouth]);
+        }
+
+        [Test] public void LabelsFollowTheController()
+        {
+            Assert.AreEqual("A", Bindings.Label(Code.PadSouth, "xbox"));
+            Assert.AreEqual("Cross", Bindings.Label(Code.PadSouth, "playstation"));
+        }
+    }
+
+    public class SaveTests
+    {
+        [Test] public void SettingsSurviveARoundTrip()
+        {
+            var s = new SaveData { PlayerName = "Ana", MusicVolume = 5, BestWaveCoop = 12, Fullscreen = false };
+            s.Cleared.Add("coop3");
+            s.Bindings.Set(DeviceKind.Pad, GameAction.Jump, Code.PadNorth);
+            var t = SaveData.Parse(s.Serialize());
+            Assert.AreEqual("Ana", t.PlayerName);
+            Assert.AreEqual(5, t.MusicVolume);
+            Assert.AreEqual(12, t.BestWaveCoop);
+            Assert.IsFalse(t.Fullscreen);
+            Assert.IsTrue(t.Cleared.Contains("coop3"));
+            Assert.AreEqual(Code.PadNorth, t.Bindings.Get(DeviceKind.Pad, GameAction.Jump));
+        }
+
+        [Test] public void UnknownKeysAreKeptAndBadValuesIgnored()
+        {
+            var s = SaveData.Parse("format=1\nfuture.setting=hello\nvolume.music=loud\nport=99999999\nbind.Pad.Jump=Banana\n");
+            Assert.IsTrue(s.Serialize().Contains("future.setting=hello"));
+            Assert.AreEqual(60, s.MusicVolume);
+            Assert.AreEqual(Code.PadSouth, s.Bindings.Get(DeviceKind.Pad, GameAction.Jump));
+        }
+
+        [Test] public void DamagedSaveFallsBackToBackup()
+        {
+            using (var p = new FakePlatform())
+            {
+                string path = Path.Combine(p.UserFolder, "save.txt");
+                new SaveData { PlayerName = "First" }.Save(path);
+                new SaveData { PlayerName = "Second" }.Save(path);
+                File.WriteAllText(path, "");
+                Assert.AreEqual("First", SaveData.Load(path).PlayerName);
+            }
+        }
+    }
+
+    public class UpdateTests
+    {
+        [TestCase("1.0.0", "1.0.1", -1)] [TestCase("1.9.0", "1.10.0", -1)] [TestCase("v2.0.0", "1.99.99", 1)] [TestCase("1.2.0-beta", "1.2.0", -1)] [TestCase("1.2.3", "v1.2.3", 0)]
+        public void VersionsCompare(string a, string b, int expected)
+        {
+            SemVer x, y;
+            Assert.IsTrue(SemVer.TryParse(a, out x) && SemVer.TryParse(b, out y) && Math.Sign(x.CompareTo(y)) == expected);
+        }
+
+        private sealed class FakeGitHub : HttpMessageHandler
+        {
+            public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>();
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken c) =>
+                Task.FromResult(Files.TryGetValue(r.RequestUri.ToString(), out var b) ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(b) } : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+
+        private sealed class Lab : IDisposable
+        {
+            public readonly string Root = Path.Combine(Path.GetTempPath(), "ledgefall-upd-" + Guid.NewGuid().ToString("N"));
+            public readonly FakeGitHub Web = new FakeGitHub();
+            public string Install => Path.Combine(Root, "install");
+            public UpdateService Service;
+
+            public Lab(string version, bool damage = false, string extraEntry = null)
+            {
+                Build(Install, "old", "Ledgefall.exe", "Data/old.dat");
+                File.WriteAllText(Path.Combine(Install, "my-notes.txt"), "mine");
+                string fresh = Path.Combine(Root, "fresh"), zip = Path.Combine(Root, "r.zip"), name = UpdateService.AssetPrefix + "v" + version + ".zip";
+                Build(fresh, "new", "Ledgefall.exe", "Data/new.dat");
+                ZipFile.CreateFromDirectory(fresh, zip);
+                if (extraEntry != null) using (var z = ZipFile.Open(zip, ZipArchiveMode.Update)) using (var w = new StreamWriter(z.CreateEntry(extraEntry).Open())) w.Write("evil");
+                string hash = UpdateInstaller.Sha256(zip), dl = "https://github.com/me/game/releases/download/v" + version + "/";
+                var bytes = File.ReadAllBytes(zip);
+                if (damage) bytes[bytes.Length / 2] ^= 1;
+                Web.Files[dl + name] = bytes;
+                Web.Files[dl + UpdateService.SumsAsset] = System.Text.Encoding.UTF8.GetBytes(hash + "  " + name + "\n");
+                Web.Files["https://api.github.com/repos/me/game/releases/latest"] = System.Text.Encoding.UTF8.GetBytes(
+                    "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/me/game/releases/v\",\"body\":\"Line one\\nLine \\u0032\",\"assets\":[{\"name\":\"" + name + "\",\"browser_download_url\":\"" + dl + name + "\"},{\"name\":\"" + UpdateService.SumsAsset + "\",\"browser_download_url\":\"" + dl + UpdateService.SumsAsset + "\"}]}");
+                Service = new UpdateService("me/game", "1.0.0", Path.Combine(Root, "updates"), Web);
+            }
+
+            private static void Build(string folder, string text, params string[] files)
+            {
+                foreach (string f in files) { string p = Path.Combine(folder, f); Directory.CreateDirectory(Path.GetDirectoryName(p)); File.WriteAllText(p, text); }
+                UpdateInstaller.WriteManifest(folder);
+            }
+
+            public void Dispose() => Directory.Delete(Root, true);
+        }
+
+        [Test] public void UpdateDownloadsVerifiesAndInstalls()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                lab.Service.CheckAsync().Wait();
+                Assert.AreEqual(UpdateState.Available, lab.Service.State);
+                Assert.AreEqual("Line one\nLine 2", lab.Service.Notes);
+                lab.Service.DownloadAsync().Wait();
+                Assert.AreEqual(UpdateState.Ready, lab.Service.State, lab.Service.Message);
+                UpdateInstaller.Swap(lab.Service.StagedFolder, lab.Install, lab.Service.BackupFolder);
+                Assert.AreEqual("new", File.ReadAllText(Path.Combine(lab.Install, "Ledgefall.exe")));
+                Assert.IsFalse(File.Exists(Path.Combine(lab.Install, "Data/old.dat")), "files dropped by the new version should go");
+                Assert.AreEqual("mine", File.ReadAllText(Path.Combine(lab.Install, "my-notes.txt")));
+            }
+        }
+
+        [Test] public void DamagedDownloadIsRejected()
+        {
+            using (var lab = new Lab("1.1.0", damage: true))
+            {
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                Assert.AreEqual(UpdateState.Failed, lab.Service.State);
+                Assert.IsFalse(Directory.Exists(lab.Service.StagedFolder));
+            }
+        }
+
+        [Test] public void ArchiveCannotWriteOutsideItsFolder()
+        {
+            using (var lab = new Lab("1.1.0", extraEntry: "../../escaped.txt"))
+            {
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                Assert.AreEqual(UpdateState.Failed, lab.Service.State);
+                Assert.IsFalse(File.Exists(Path.Combine(lab.Root, "escaped.txt")));
+            }
+        }
+
+        [Test] public void FailedInstallRestoresTheOldVersion()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                // A folder sitting where a new file must go makes the copy fail half way.
+                Directory.CreateDirectory(Path.Combine(lab.Install, "Data/new.dat"));
+                bool threw = false;
+                try { UpdateInstaller.Swap(lab.Service.StagedFolder, lab.Install, lab.Service.BackupFolder); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { threw = true; }
+                Assert.IsTrue(threw);
+                Assert.AreEqual("old", File.ReadAllText(Path.Combine(lab.Install, "Ledgefall.exe")));
+                Assert.AreEqual("old", File.ReadAllText(Path.Combine(lab.Install, "Data/old.dat")));
+            }
+        }
+
+        [TestCase("1.0.0")] [TestCase("0.9.0")]
+        public void SameOrOlderVersionsAreIgnored(string version)
+        {
+            using (var lab = new Lab(version)) { lab.Service.CheckAsync().Wait(); Assert.AreEqual(UpdateState.UpToDate, lab.Service.State); }
+        }
+
+        [Test] public void NoRepositoryMeansNoRequests()
+        {
+            var u = new UpdateService("", "1.0.0", Path.GetTempPath());
+            u.CheckAsync().Wait();
+            Assert.AreEqual(UpdateState.Off, u.State);
+        }
+    }
+
+    public class ScreenTests
+    {
+        [Test] public void ControllerReachesAMatchAndBack()
+        {
+            using (var a = new AppDriver(2))
+            {
+                a.Tap(10, Code.PadSouth); // Play
+                Assert.IsTrue(a.App.Top is PlayScreen);
+                a.Tap(10, Code.PadSouth, Code.PadSouth); // Versus, choose fighters
+                Assert.IsTrue(a.App.Top is CharacterScreen);
+                a.Tap(10, Code.PadSouth); a.Tap(11, Code.PadSouth); // Both join
+                a.Tap(10, Code.PadSouth); a.Tap(11, Code.PadSouth); // Both pick
+                a.Tap(10, Code.PadSouth);
+                Assert.IsTrue(a.App.Top is StageScreen);
+                a.Tap(10, Code.PadSouth);
+                var m = a.App.Top as MatchScreen;
+                Assert.IsNotNull(m);
+                a.Run(200);
+                Assert.AreEqual(Phase.Play, m.World.Phase);
+                a.Tap(11, Code.PadStart);
+                Assert.IsTrue(a.App.Top is PauseScreen);
+                int frame = m.World.Frame;
+                a.Run(30);
+                Assert.AreEqual(frame, m.World.Frame, "local pause must stop time");
+                a.Tap(11, Code.PadEast);
+                a.Run(5);
+                Assert.Greater(m.World.Frame, frame);
+            }
+        }
+
+        [Test] public void KeyboardAloneReachesTraining()
+        {
+            using (var a = new AppDriver(0))
+            {
+                a.Tap(1, Code.Space, Code.S, Code.S, Code.S, Code.S, Code.Space);
+                Assert.IsTrue(a.App.Top is CharacterScreen);
+                a.Tap(1, Code.D, Code.Space);
+                var m = a.App.Top as MatchScreen;
+                Assert.IsNotNull(m);
+                Assert.AreEqual(MatchMode.Training, m.World.Config.Mode);
+                Assert.AreEqual("bram", m.World.Fighters[0].Def.Id);
+            }
+        }
+
+        [TestCase(2)] [TestCase(4)]
+        public void EveryLocalPlayerControlsTheirOwnFighter(int players)
+        {
+            using (var a = new AppDriver(players, false))
+            {
+                var s = new MatchSetup { Stage = 1 };
+                for (int i = 0; i < players; i++) s.Seats[i] = new Seat { Device = 10 + i, Fighter = i, Team = i };
+                var m = new MatchScreen(s);
+                a.App.Push(m);
+                a.Run(World.IntroFrames + 5);
+                for (int p = 0; p < players; p++)
+                {
+                    a.Dev(10 + p).Down[(int)Code.PadSouth] = true;
+                    a.Run(8);
+                    for (int o = 0; o < players; o++) Assert.AreEqual(o != p, m.World.Fighters[o].Grounded, "player " + p + " moved fighter " + o);
+                    a.Dev(10 + p).Down[(int)Code.PadSouth] = false;
+                    a.Run(80);
+                }
+            }
+        }
+
+        [Test] public void UnpluggedControllerPausesAndAnotherTakesOver()
+        {
+            using (var a = new AppDriver(2, false))
+            {
+                var s = new MatchSetup { Stage = 1 };
+                for (int i = 0; i < 2; i++) s.Seats[i] = new Seat { Device = 10 + i, Fighter = i, Team = i };
+                a.App.Push(new MatchScreen(s));
+                a.Run(200);
+                a.Devices.RemoveAt(1);
+                a.Run(2);
+                Assert.IsTrue(a.App.Top is UnpluggedScreen);
+                a.AddPad(30);
+                a.Run(2);
+                a.Tap(30, Code.PadSouth);
+                Assert.IsTrue(a.App.Top is MatchScreen);
+                Assert.AreEqual(30, s.Seats[1].Device);
+            }
+        }
+
+        [Test] public void RemappingThroughTheMenuWorks()
+        {
+            using (var a = new AppDriver(1))
+            {
+                a.App.Push(new ControlsScreen(DeviceKind.Pad));
+                a.Tap(10, Code.PadDown, Code.PadDown, Code.PadDown, Code.PadDown, Code.PadDown, Code.PadSouth); // Jump row
+                a.Run(10);
+                a.Tap(10, Code.PadL2);
+                Assert.AreEqual(Code.PadL2, a.App.Save.Bindings.Get(DeviceKind.Pad, GameAction.Jump));
+            }
+        }
+
+        [Test] public void TutorialCanBeFinished()
+        {
+            using (var a = new AppDriver(1))
+            {
+                var t = new Tutorial(0, _ => "X");
+                Assert.AreEqual(15, t.Steps.Count);
+                var s = new MatchSetup { Kind = SetupKind.Tutorial, Cpus = 1, Stage = 4 };
+                s.Seats[0] = new Seat { Device = 10 };
+                a.App.Push(new MatchScreen(s));
+                a.Run(World.IntroFrames);
+                Assert.IsTrue(a.Shows("RUN"));
+                a.Dev(10).LX = 1;
+                a.Run(60);
+                a.Dev(10).LX = 0;
+                Assert.IsTrue(a.Shows("JUMP"));
+            }
+        }
+
+        [Test] public void MatchEndsInResultsAndRematch()
+        {
+            using (var a = new AppDriver(1))
+            {
+                var s = new MatchSetup { Stage = 1, Cpus = 1, CpuLevel = 9 };
+                s.Rules.Stocks = 1;
+                s.Seats[0] = new Seat { Device = 10 };
+                a.App.Push(new MatchScreen(s));
+                for (int i = 0; i < 60 * 60 * 3 && a.App.Top is MatchScreen; i++) a.Run(1);
+                Assert.IsTrue(a.App.Top is ResultsScreen);
+                Assert.IsTrue(a.Shows("WINS"));
+                a.Tap(10, Code.PadSouth);
+                Assert.IsTrue(a.App.Top is MatchScreen);
+            }
+        }
+
+        [Test] public void EveryScreenDraws()
+        {
+            var setup = new MatchSetup();
+            foreach (var make in new Func<Screen>[] { () => new PlayScreen(), () => new CoopScreen(true), () => new CoopScreen(false), () => new RulesScreen(setup), () => new CharacterScreen(setup), () => new StageScreen(setup), () => new OnlineScreen(), () => new SettingsScreen(), () => new AudioScreen(), () => new GraphicsScreen(), () => new ControlsScreen(DeviceKind.KeysLeft), () => new CreditsScreen(), () => new UpdateScreen(), () => new TextScreen("T", "h", "", 5, true, _ => { }) })
+                using (var a = new AppDriver())
+                {
+                    var screen = make();
+                    a.App.Push(screen);
+                    a.Run(20);
+                    Assert.Greater(a.Draw().Commands.Count, 5, screen.GetType().Name);
+                    a.Tap(10, Code.PadDown, Code.PadUp, Code.PadRight);
+                    a.Draw();
+                }
+        }
+    }
+
+    public class AudioTests
+    {
+        [Test] public void EverySoundIsAudibleAndUnclipped()
+        {
+            for (var s = Sfx.Move; s < Sfx.Total; s++) Check(Synth.Render(s), s.ToString());
+            foreach (Music m in Enum.GetValues(typeof(Music))) Check(Synth.Render(m), m.ToString());
+        }
+
+        private static void Check(float[] data, string name)
+        {
+            float peak = 0;
+            foreach (float v in data) { Assert.IsFalse(float.IsNaN(v), name); peak = Math.Max(peak, Math.Abs(v)); }
+            Assert.Greater(peak, 0.05f, name);
+            Assert.IsTrue(peak <= 1, name);
+        }
+    }
+}

@@ -16,6 +16,8 @@ namespace Ledgefall.UnityHost
         private readonly Dictionary<string, ArtPack.Part> _art;
         private readonly Font _font;
         private int _shownSprites, _shownTexts;
+        private float _pixels = 1;
+        private static readonly int[] GlyphSizes = { 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 200, 256 };
 
         public ShapeRenderer(Transform root, ArtPack art)
         {
@@ -45,8 +47,10 @@ namespace Ledgefall.UnityHost
             return Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size, 0, SpriteMeshType.FullRect);
         }
 
-        public void Draw(DrawList list)
+        /// <param name="pixels">Real screen pixels per virtual pixel, used to pick glyph sizes.</param>
+        public void Draw(DrawList list, float pixels)
         {
+            _pixels = pixels;
             int sprites = 0, texts = 0;
             var commands = list.Commands;
             for (int i = 0; i < commands.Count; i++)
@@ -108,8 +112,10 @@ namespace Ledgefall.UnityHost
                 _textRenderers.Add(mr);
             }
             var t = _texts[index];
-            // A few fixed glyph sizes keep the font atlas small while staying sharp up to 4K.
-            int glyph = c.H < 40 ? 64 : c.H < 90 ? 128 : 256;
+            // Rasterise close to the size it appears on screen; shrinking big glyphs makes small text ragged.
+            float want = c.H * 0.9f * _pixels;
+            int glyph = GlyphSizes[GlyphSizes.Length - 1];
+            foreach (int g in GlyphSizes) if (g >= want) { glyph = g; break; }
             t.fontSize = glyph;
             t.characterSize = c.H * 0.9f * Px * 10 / glyph;
             t.fontStyle = c.Bold ? FontStyle.Bold : FontStyle.Normal;
