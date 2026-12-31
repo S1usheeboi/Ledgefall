@@ -39,7 +39,11 @@ namespace Ledgefall.Editor
             Directory.CreateDirectory(to);
             string name = UpdateService.AssetPrefix + "v" + File.ReadAllText("VERSION").Trim() + ".zip", zip = Path.Combine(to, name);
             System.IO.Compression.ZipFile.CreateFromDirectory(from, zip);
-            File.WriteAllText(Path.Combine(to, UpdateService.SumsAsset), UpdateInstaller.Sha256(zip) + "  " + name + "\n");
+            var sums = System.Text.Encoding.UTF8.GetBytes(UpdateInstaller.Sha256(zip) + "  " + name + "\n");
+            File.WriteAllBytes(Path.Combine(to, UpdateService.SumsAsset), sums);
+            string signature = SigningKey.Sign(sums);
+            if (signature == null) { Debug.LogError("Package built but NOT signed, so games will refuse to install it."); return; }
+            File.WriteAllText(Path.Combine(to, UpdateService.SignatureAsset), signature + "\n");
             Debug.Log("Release package: " + Path.GetFullPath(zip));
         }
 

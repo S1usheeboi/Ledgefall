@@ -3,8 +3,8 @@
 ## Not yet tested
 - Physical controllers. The mapping is tested with simulated devices only.
 - Online play over the real internet. Tests use real sockets on one machine with added delay and loss.
-- The update hand-over between two running Windows builds. Download, verification, swap and rollback are tested as code.
-- The GitHub Actions workflows, until the repository is on GitHub with Unity secrets.
+- Updating from one public release to the next. The hand-over itself is tested between real programs.
+- The automated Windows release on GitHub, until Unity and signing secrets are added.
 - Frame rate on low-end PCs.
 
 ## Known limits

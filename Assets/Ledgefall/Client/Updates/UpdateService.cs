@@ -15,11 +15,13 @@ namespace Ledgefall.Client
     /// </summary>
     public sealed class UpdateService
     {
-        public const string AssetPrefix = "Ledgefall-Windows-x64-", SumsAsset = "SHA256SUMS.txt";
+        public const string AssetPrefix = "Ledgefall-Windows-x64-", SumsAsset = "SHA256SUMS.txt", SignatureAsset = "SHA256SUMS.txt.sig";
+        private const long MaxDownload = 1024L * 1024 * 1024;
         private readonly HttpClient _http;
         private readonly string _repo, _folder;
         private readonly SemVer _installed;
-        private string _zipUrl, _zipName, _sumsUrl;
+        private readonly string _modulus, _exponent;
+        private string _zipUrl, _zipName, _sumsUrl, _signatureUrl;
 
         public volatile UpdateState State;
         public string Message { get; private set; } = "";
@@ -32,13 +34,16 @@ namespace Ledgefall.Client
 
         /// <param name="repo">"owner/name". Empty turns updates off, as in a build that was never published.</param>
         /// <param name="folder">Working folder in the user profile, on no account the install folder.</param>
-        public UpdateService(string repo, string installedVersion, string folder, HttpMessageHandler handler = null)
+        public UpdateService(string repo, string installedVersion, string folder, HttpMessageHandler handler = null, string modulus = ReleaseKey.Modulus, string exponent = ReleaseKey.Exponent)
         {
+            _modulus = modulus;
+            _exponent = exponent;
             _repo = (repo ?? "").Trim();
             _folder = folder;
             SemVer.TryParse(installedVersion, out _installed);
             _http = handler == null ? new HttpClient() : new HttpClient(handler);
             _http.Timeout = TimeSpan.FromMinutes(20);
+            _http.MaxResponseContentBufferSize = 4 * 1024 * 1024; // Only the zip is large, and that is streamed.
             _http.DefaultRequestHeaders.UserAgent.ParseAdd("Ledgefall/" + _installed);
             _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             State = UpdateState.Off;
@@ -71,22 +76,24 @@ namespace Ledgefall.Client
             }
             LatestVersion = latest.ToString();
             Notes = o.TryGetValue("body", out var b) ? b as string ?? "" : "";
-            PageUrl = o.TryGetValue("html_url", out var h) ? h as string ?? "" : "";
-            _zipUrl = _sumsUrl = null;
+            PageUrl = "https://github.com/" + _repo + "/releases/latest"; // Built here, never taken from the reply.
+            _zipUrl = _sumsUrl = _signatureUrl = null;
+            _zipName = AssetPrefix + "v" + LatestVersion + ".zip"; // An older package under a newer tag does not match.
             if (o.TryGetValue("assets", out var assets) && assets is List<object> list)
                 foreach (Dictionary<string, object> a in list)
                 {
                     string name = a["name"] as string ?? "", url = a["browser_download_url"] as string ?? "";
                     if (!url.StartsWith("https://github.com/" + _repo + "/", StringComparison.OrdinalIgnoreCase)) continue;
                     if (name == SumsAsset) _sumsUrl = url;
-                    else if (name.StartsWith(AssetPrefix) && name.EndsWith(".zip") && name.IndexOfAny(new[] { '/', '\\' }) < 0) { _zipUrl = url; _zipName = name; }
+                    else if (name == SignatureAsset) _signatureUrl = url;
+                    else if (name == _zipName) _zipUrl = url;
                 }
-            // Without a checksum there is nothing to verify against, so only the release page is offered.
-            Message = _zipUrl == null || _sumsUrl == null ? "Version " + LatestVersion + " must be downloaded from its release page." : "Version " + LatestVersion + " is available.";
+            // Without a signature nothing proves who made the release, so only the release page is offered.
+            Message = !CanInstall ? "Version " + LatestVersion + " must be downloaded from its release page." : "Version " + LatestVersion + " is available.";
             State = UpdateState.Available;
         }
 
-        public bool CanInstall => _zipUrl != null && _sumsUrl != null;
+        public bool CanInstall => _zipUrl != null && _sumsUrl != null && _signatureUrl != null && _modulus.Length > 0;
 
         public Task DownloadAsync() => Guard(async () =>
         {
@@ -94,12 +101,16 @@ namespace Ledgefall.Client
             Progress = 0;
             Directory.CreateDirectory(_folder);
             string zip = Path.Combine(_folder, _zipName);
-            string expected = UpdateInstaller.FindHash(await _http.GetStringAsync(_sumsUrl).ConfigureAwait(false), _zipName);
+            var sums = await _http.GetByteArrayAsync(_sumsUrl).ConfigureAwait(false);
+            string signature = await _http.GetStringAsync(_signatureUrl).ConfigureAwait(false);
+            if (!ReleaseSignature.Verify(sums, signature, _modulus, _exponent)) throw new InvalidDataException("The release is not signed by the makers of this game. Nothing was downloaded.");
+            string expected = UpdateInstaller.FindHash(System.Text.Encoding.UTF8.GetString(sums), _zipName);
             if (expected == null) throw new InvalidDataException("The release has no checksum for this file.");
             using (var reply = await _http.GetAsync(_zipUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
             {
                 reply.EnsureSuccessStatusCode();
                 long total = reply.Content.Headers.ContentLength ?? 0, done = 0;
+                if (total > MaxDownload) throw new InvalidDataException("The download is too large.");
                 using (var from = await reply.Content.ReadAsStreamAsync().ConfigureAwait(false))
                 using (var to = File.Create(zip))
                 {
@@ -109,6 +120,7 @@ namespace Ledgefall.Client
                     {
                         to.Write(buffer, 0, n);
                         done += n;
+                        if (done > MaxDownload) throw new InvalidDataException("The download is too large.");
                         if (total > 0) Progress = done / (float)total;
                     }
                 }

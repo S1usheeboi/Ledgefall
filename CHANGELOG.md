@@ -5,6 +5,8 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 ## [Unreleased]
 
 ## [0.1.2] - 2026-12-31
+- Security audit: updates must be signed, the server survives floods and broken clients, a bad server can no longer crash the game, and room codes resist guessing. See Documentation/Security.
+- Changed game files are noticed at startup. Performance display in graphics settings.
 - The game now checks this repository for updates.
 - Unity menu: Build Release Package.
 

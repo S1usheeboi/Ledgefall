@@ -19,7 +19,14 @@ namespace Ledgefall.Tests
         public readonly List<Func<int, InputFrame>> Input = new List<Func<int, InputFrame>>();
         private double _nextTick = 1000;
 
-        public NetLab() { Server = new GameServer(new ServerOptions { Port = 0, Clock = () => Now, MaxPerAddress = 50 }); }
+        /// <param name="strict">Use the limits a real server ships with. Off, because tests are one very busy address.</param>
+        public NetLab(bool strict = false)
+        {
+            var o = new ServerOptions { Port = 0, Clock = () => Now, Log = Log.Add };
+            if (!strict) { o.MaxPerAddress = 50; o.MaxConnectsPerWindow = 100000; }
+            Server = new GameServer(o);
+        }
+        public readonly List<string> Log = new List<string>();
 
         public NetClient Add(string name, bool connect = true)
         {

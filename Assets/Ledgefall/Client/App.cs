@@ -25,6 +25,10 @@ namespace Ledgefall.Client
         void StopHost();
         bool Hosting { get; }
         string LanAddress { get; }
+        /// <summary>Folder of the installed game, or null when running in the editor.</summary>
+        string InstallFolder { get; }
+        /// <summary>Frame rate and memory, for the optional performance display.</summary>
+        string Performance { get; }
         void InstallUpdate(UpdateService update);
     }
 
@@ -43,6 +47,9 @@ namespace Ledgefall.Client
         private readonly string _savePath;
         private string _toast = "";
         private int _toastTime, _curtain;
+        private System.Threading.Tasks.Task<List<string>> _integrity;
+        /// <summary>True when game files differ from the ones that were shipped.</summary>
+        public bool Modified { get; private set; }
 
         public int Ticks { get; private set; }
         public float Time => Ticks / 60f;
@@ -61,11 +68,19 @@ namespace Ledgefall.Client
             platform.ApplyGraphics(Save);
             Push(new TitleScreen());
             if (Save.CheckUpdates) _ = Updates.CheckAsync();
+            string install = platform.InstallFolder;
+            if (install != null && File.Exists(Path.Combine(install, UpdateInstaller.Marker))) _integrity = System.Threading.Tasks.Task.Run(() => UpdateInstaller.Verify(install));
         }
 
         public void Tick(List<DeviceState> devices)
         {
             Ticks++;
+            if (_integrity != null && _integrity.IsCompleted)
+            {
+                Modified = _integrity.IsFaulted || _integrity.Result.Count > 0;
+                if (Modified) Toast("Some game files were changed or damaged. Download the game again to repair it.");
+                _integrity = null;
+            }
             Input.Update(devices);
             if (Net.State != NetState.Offline && !(Top is MatchScreen m && m.DrivesNetwork)) Net.Update(default);
             if (_toastTime > 0) _toastTime--;
@@ -101,7 +116,8 @@ namespace Ledgefall.Client
         /// <summary>Always on top in the bottom right corner, in menus and in matches.</summary>
         private void DrawVersion(DrawList d)
         {
-            string text = "v" + Platform.Version;
+            string text = "v" + Platform.Version + (Modified ? "  modified" : "");
+            if (Save.ShowPerformance) d.Text(Platform.Performance, -940, -517, 24, Theme.Yellow, Align.Left);
             d.Text(text, 942, -519, 26, Theme.Ink.Fade(0.85f), Align.Right); // Shadow, for bright stages.
             d.Text(text, 940, -517, 26, Theme.Cloth, Align.Right);
         }

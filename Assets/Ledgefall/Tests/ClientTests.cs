@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Ledgefall.Client;
@@ -164,12 +165,13 @@ namespace Ledgefall.Tests
             public readonly FakeGitHub Web = new FakeGitHub();
             public string Install => Path.Combine(Root, "install");
             public UpdateService Service;
+            private static readonly RSA Key = RSA.Create(2048), Stranger = RSA.Create(2048);
 
-            public Lab(string version, bool damage = false, string extraEntry = null)
+            public Lab(string version, bool damage = false, string extraEntry = null, bool forged = false, string packageVersion = null)
             {
                 Build(Install, "old", "Ledgefall.exe", "Data/old.dat");
                 File.WriteAllText(Path.Combine(Install, "my-notes.txt"), "mine");
-                string fresh = Path.Combine(Root, "fresh"), zip = Path.Combine(Root, "r.zip"), name = UpdateService.AssetPrefix + "v" + version + ".zip";
+                string fresh = Path.Combine(Root, "fresh"), zip = Path.Combine(Root, "r.zip"), name = UpdateService.AssetPrefix + "v" + (packageVersion ?? version) + ".zip";
                 Build(fresh, "new", "Ledgefall.exe", "Data/new.dat");
                 ZipFile.CreateFromDirectory(fresh, zip);
                 if (extraEntry != null) using (var z = ZipFile.Open(zip, ZipArchiveMode.Update)) using (var w = new StreamWriter(z.CreateEntry(extraEntry).Open())) w.Write("evil");
@@ -177,10 +179,12 @@ namespace Ledgefall.Tests
                 var bytes = File.ReadAllBytes(zip);
                 if (damage) bytes[bytes.Length / 2] ^= 1;
                 Web.Files[dl + name] = bytes;
-                Web.Files[dl + UpdateService.SumsAsset] = System.Text.Encoding.UTF8.GetBytes(hash + "  " + name + "\n");
+                var sums = System.Text.Encoding.UTF8.GetBytes(hash + "  " + name + "\n");
+                Web.Files[dl + UpdateService.SumsAsset] = sums;
+                Web.Files[dl + UpdateService.SignatureAsset] = System.Text.Encoding.UTF8.GetBytes(ReleaseSignature.Sign(sums, (forged ? Stranger : Key).ExportParameters(true)));
                 Web.Files["https://api.github.com/repos/me/game/releases/latest"] = System.Text.Encoding.UTF8.GetBytes(
-                    "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/me/game/releases/v\",\"body\":\"Line one\\nLine \\u0032\",\"assets\":[{\"name\":\"" + name + "\",\"browser_download_url\":\"" + dl + name + "\"},{\"name\":\"" + UpdateService.SumsAsset + "\",\"browser_download_url\":\"" + dl + UpdateService.SumsAsset + "\"}]}");
-                Service = new UpdateService("me/game", "1.0.0", Path.Combine(Root, "updates"), Web);
+                    "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/me/game/releases/v\",\"body\":\"Line one\\nLine \\u0032\",\"assets\":[{\"name\":\"" + name + "\",\"browser_download_url\":\"" + dl + name + "\"},{\"name\":\"" + UpdateService.SumsAsset + "\",\"browser_download_url\":\"" + dl + UpdateService.SumsAsset + "\"},{\"name\":\"" + UpdateService.SignatureAsset + "\",\"browser_download_url\":\"" + dl + UpdateService.SignatureAsset + "\"}]}");
+                Service = new UpdateService("me/game", "1.0.0", Path.Combine(Root, "updates"), Web, Convert.ToBase64String(Key.ExportParameters(false).Modulus), Convert.ToBase64String(Key.ExportParameters(false).Exponent));
             }
 
             private static void Build(string folder, string text, params string[] files)
@@ -216,6 +220,77 @@ namespace Ledgefall.Tests
                 lab.Service.DownloadAsync().Wait();
                 Assert.AreEqual(UpdateState.Failed, lab.Service.State);
                 Assert.IsFalse(Directory.Exists(lab.Service.StagedFolder));
+            }
+        }
+
+        [Test] public void ReleaseSignedByAStrangerIsRejected()
+        {
+            using (var lab = new Lab("1.1.0", forged: true))
+            {
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                Assert.AreEqual(UpdateState.Failed, lab.Service.State);
+                Assert.IsTrue(lab.Service.Message.Contains("not signed"));
+                Assert.IsFalse(Directory.Exists(lab.Service.StagedFolder));
+            }
+        }
+
+        [Test] public void OldPackageUnderANewTagIsNotInstallable()
+        {
+            using (var lab = new Lab("1.1.0", packageVersion: "0.5.0"))
+            {
+                lab.Service.CheckAsync().Wait();
+                Assert.IsFalse(lab.Service.CanInstall);
+            }
+        }
+
+        [Test] public void MissingSignatureIsNotInstallable()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                string api = "https://api.github.com/repos/me/game/releases/latest";
+                lab.Web.Files[api] = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(lab.Web.Files[api]).Replace(".txt.sig", ".txt.old"));
+                lab.Service.CheckAsync().Wait();
+                Assert.IsFalse(lab.Service.CanInstall);
+            }
+        }
+
+        [Test] public void UnlistedFilesInAPackageAreRefused()
+        {
+            using (var lab = new Lab("1.1.0", extraEntry: "Data/surprise.dll"))
+            {
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                Assert.AreEqual(UpdateState.Failed, lab.Service.State);
+                Assert.IsFalse(Directory.Exists(lab.Service.StagedFolder));
+            }
+        }
+
+        [Test] public void InterruptedInstallLeavesTheOldGameWorking()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                // Power loss during the slow copy: half of the new files sit in the side folder.
+                string side = Path.Combine(lab.Install, UpdateInstaller.NewFolder);
+                Directory.CreateDirectory(side);
+                File.WriteAllText(Path.Combine(side, "Ledgefall.exe"), "half");
+                Assert.AreEqual(0, UpdateInstaller.Verify(lab.Install).Count);
+                lab.Service.CheckAsync().Wait();
+                lab.Service.DownloadAsync().Wait();
+                UpdateInstaller.Swap(lab.Service.StagedFolder, lab.Install, lab.Service.BackupFolder);
+                Assert.AreEqual(0, UpdateInstaller.Verify(lab.Install).Count);
+                Assert.IsFalse(Directory.Exists(side));
+            }
+        }
+
+        [Test] public void ChangedGameFilesAreDetected()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                Assert.AreEqual(0, UpdateInstaller.Verify(lab.Install).Count);
+                File.AppendAllText(Path.Combine(lab.Install, "Data/old.dat"), "x");
+                File.Delete(Path.Combine(lab.Install, "Ledgefall.exe"));
+                Assert.AreEqual(2, UpdateInstaller.Verify(lab.Install).Count);
             }
         }
 

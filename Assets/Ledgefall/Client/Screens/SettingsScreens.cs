@@ -44,6 +44,7 @@ namespace Ledgefall.Client
                 d => { App.Save.ResolutionIndex = RulesScreen.Cycle(App.Save.ResolutionIndex, d, -1, App.Platform.Resolutions.Length - 1); App.Platform.ApplyGraphics(App.Save); });
             Toggle("VSync", () => App.Save.VSync, v => { App.Save.VSync = v; App.Platform.ApplyGraphics(App.Save); }, "Prevents tearing. Turn off for the lowest input delay.");
             Toggle("Screen shake", () => App.Save.ScreenShake, v => App.Save.ScreenShake = v, "Camera movement on heavy hits.");
+            Toggle("Performance display", () => App.Save.ShowPerformance, v => App.Save.ShowPerformance = v, "Frame rate, slowest recent frame and memory, bottom left.");
         }
         public override void Leave() => App.SaveNow();
     }

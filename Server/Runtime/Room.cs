@@ -69,6 +69,7 @@ namespace Ledgefall.Server
             public readonly int[] Frames = new int[History];
             public InputFrame Last;
             public int Ack, Echo, Missed;
+            public readonly InputAudit Audit = new InputAudit();
             public bool WantsSnapshot;
             public long SnapshotAt = -10000;
         }
@@ -168,16 +169,19 @@ namespace Ledgefall.Server
                 if (seat.Frames[next % History] == next && _room.Seats[i] != null)
                 {
                     inputs[i] = seat.Last = InputFrame.Unpack(seat.Inputs[next % History]);
+                    seat.Audit.Frame(inputs[i]);
                     seat.Missed = 0;
                 }
                 else
                 {
                     seat.Missed++;
+                    seat.Audit.Late++;
                     // Brief gaps repeat the last input; longer ones hand the fighter to the AI until the player is back.
                     inputs[i] = seat.Missed < 12 ? seat.Last : new InputFrame(0, 0, seat.Missed < TakeoverAfter ? Buttons.None : Buttons.CpuTakeover);
                 }
             }
             _world.Step(inputs);
+            foreach (var e in _world.Events) if (e.Slot >= 0 && e.Slot < _seats.Length) _seats[e.Slot]?.Audit.Event(e.Type);
             if (_world.Frame % HashEvery == 0) { _hashFrame = _world.Frame; _hash = _world.Hash(); }
             return true;
         }
@@ -205,6 +209,11 @@ namespace Ledgefall.Server
         private void End()
         {
             _log($"{_room.Info.Code}: match {_id} finished, team {_world.WinnerTeam} won");
+            for (int i = 0; i < _seats.Length; i++)
+            {
+                string note = _seats[i]?.Audit.Review();
+                if (note != null) _log($"{_room.Info.Code}: review match {_id} seat {i} ({_room.Info.Members[i].Name}): {note}");
+            }
             foreach (var s in _room.Seats)
                 if (s != null && s.Connected) s.Channel.Send(Protocol.Message(Msg.MatchEnd, w => w.Write(_id)));
             _room.MatchFinished();
