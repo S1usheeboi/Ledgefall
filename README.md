@@ -24,4 +24,6 @@ The right stick throws aimed heavy attacks.
 ## Develop
 Open the folder in Unity Hub with **Unity 6000.7.1f1** and press Play in any scene. See [building](Documentation/BUILDING.md), [architecture](Documentation/ARCHITECTURE.md), [online play](Documentation/ONLINE.md), [releasing](Documentation/RELEASING.md) and [known issues](Documentation/KNOWN_ISSUES.md).
 
+Every change passes a [quality and security gate](Documentation/QA/QA_TEST_PLAN.md). Found a security problem? Please report it privately through GitHub's Security tab.
+
 Run every test without Unity: `dotnet run -c Release --project Tools/HeadlessTests`

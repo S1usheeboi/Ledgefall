@@ -7,7 +7,7 @@ namespace Ledgefall.Netcode
     /// <summary>Length-prefixed messages over a non-blocking TCP socket. Poll-driven, no threads.</summary>
     public sealed class MessageChannel : IDisposable
     {
-        private const int MaxBacklog = 512 * 1024;
+        private const int MaxBacklog = 512 * 1024, MaxReadsPerPoll = 4;
         private readonly Socket _socket;
         private readonly byte[] _read = new byte[Protocol.MaxMessage + 4];
         private readonly Queue<byte[]> _out = new Queue<byte[]>();
@@ -53,11 +53,14 @@ namespace Ledgefall.Netcode
             }
         }
 
-        /// <summary>Hands every complete message to <paramref name="handler"/>. Closes on malformed input.</summary>
+        /// <summary>
+        /// Hands complete messages to <paramref name="handler"/>. Closes on malformed input. Reads a bounded amount per
+        /// call: a peer that sends without pause must never keep the caller here.
+        /// </summary>
         public void Poll(Action<byte[]> handler)
         {
             Flush();
-            while (Open)
+            for (int reads = 0; Open && reads < MaxReadsPerPoll; reads++)
             {
                 int n = _socket.Receive(_read, _have, _read.Length - _have, SocketFlags.None, out var error);
                 if (error == SocketError.WouldBlock) return;

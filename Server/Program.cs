@@ -12,8 +12,9 @@ for (int i = 0; i + 1 < args.Length; i += 2)
     {
         case "--port": options.Port = value; break;
         case "--max-connections": options.MaxConnections = value; break;
+        case "--max-connects": options.MaxConnectsPerWindow = value; break;
         case "--max-per-address": options.MaxPerAddress = value; break;
-        default: Console.Error.WriteLine($"Unknown option {args[i]}. Options: --port, --max-connections, --max-per-address"); return 1;
+        default: Console.Error.WriteLine($"Unknown option {args[i]}. Options: --port, --max-connections, --max-per-address, --max-connects"); return 1;
     }
 }
 

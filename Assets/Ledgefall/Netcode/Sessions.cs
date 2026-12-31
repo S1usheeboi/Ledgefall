@@ -96,7 +96,8 @@ namespace Ledgefall.Netcode
 
         public void ApplySnapshot(int frame, byte[] state)
         {
-            World.Load(state);
+            World.LoadUntrusted(state);
+            if (World.Frame != frame) throw new FormatException("Snapshot is for another frame.");
             ConfirmedFrame = frame;
             Store(frame, state);
             _rollbackFrom = int.MaxValue;

@@ -20,18 +20,20 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - name: Read the version
         run: |
           echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
           if gh release view "v$(cat VERSION)" >/dev/null 2>&1; then echo "This version is already released."; exit 1; fi
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: Library
           key: Library-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-
       - name: Build Windows
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -43,16 +45,23 @@ jobs:
           allowDirtyBuild: true
           # Needed only while GameCI has no image for this Unity version. See Documentation/RELEASING.md.
           customImage: ${{ vars.UNITY_IMAGE }}
-      - name: Package
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package and sign
+        env:
+          LEDGEFALL_SIGNING_KEY: ${{ secrets.LEDGEFALL_SIGNING_KEY }}
         run: |
           test -f Builds/Windows/Ledgefall.exe
-          test -f Builds/Windows/ledgefall-files.txt
-          mkdir out
-          (cd Builds/Windows && zip -qr "$GITHUB_WORKSPACE/out/Ledgefall-Windows-x64-v$VERSION.zip" .)
+          python3 Tools/release.py package Builds/Windows out
+          python3 Tools/release.py notes > notes.md
+      # Refuses to go on if the package is unsigned or if Unity checks were not recorded for exactly this source.
+      - name: Release gate
+        run: python3 Tools/qa/gate.py --release --package out
+      - name: Server package
+        run: |
           dotnet publish -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -o server Server
           (cd server && zip -qr "$GITHUB_WORKSPACE/out/Ledgefall-Server-linux-x64-v$VERSION.zip" .)
-          (cd out && sha256sum *.zip > SHA256SUMS.txt)
-          python3 Tools/release.py notes > notes.md
       # A draft first, made public only after every file has uploaded, so players never see half a release.
       - name: Publish
         run: |

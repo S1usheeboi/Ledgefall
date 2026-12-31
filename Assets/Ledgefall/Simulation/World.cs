@@ -131,6 +131,38 @@ namespace Ledgefall.Simulation
             Events.Clear();
         }
 
+        /// <summary>
+        /// Loads a state that came from someone else. Throws FormatException, leaving this world unchanged, if any value
+        /// could not have come from a real match and would crash the game later.
+        /// </summary>
+        public void LoadUntrusted(byte[] data)
+        {
+            var trial = new World(Config);
+            trial.Load(data);
+            trial.Validate();
+            Load(data);
+        }
+
+        private void Validate()
+        {
+            void Check(bool ok) { if (!ok) throw new System.FormatException("Snapshot holds impossible values."); }
+            int platforms = Stage.Platforms.Count;
+            int waves = Config.Mode == MatchMode.Challenge ? Content.Challenges[Config.Challenge].Waves.Length : 100000;
+            Check(Frame >= 0 && Phase >= Phase.Intro && Phase <= Phase.Finished && Wave >= 0 && Wave <= waves && WinnerTeam >= -1 && WinnerTeam <= MatchConfig.EnemyTeam);
+            foreach (var f in Fighters)
+            {
+                if (!f.Active) continue;
+                Check(f.DefId >= 0 && f.DefId < Content.Fighters.Count && f.State >= FState.Ground && f.State <= FState.Taunt);
+                Check(f.Move >= 0 && f.Move < (int)MoveSlot.Count && (f.State != FState.Attack || f.MoveDef != null));
+                Check(f.OnPlatform >= -1 && f.OnPlatform < platforms && f.LedgePlatform >= 0 && f.LedgePlatform < platforms && System.Math.Abs(f.LedgeSide) <= 1);
+                Check(f.Team >= 0 && f.Team <= MatchConfig.EnemyTeam && f.LastHitBy >= -1 && f.LastHitBy < Fighters.Length && f.Palette >= 0 && f.Palette < 4);
+                Check(System.Math.Abs((long)f.X) < 10000000 && System.Math.Abs((long)f.Y) < 10000000 && f.Damage >= 0 && f.Damage <= 9990 && f.Stocks >= 0 && f.Stocks <= 9);
+                Check(f.Charge >= 0 && f.Charge <= MaxCharge && f.StateFrame >= 0 && f.Facing * f.Facing == 1);
+            }
+            foreach (var p in Projectiles)
+                if (p.Active) Check(p.DefId >= 0 && p.DefId < Content.Projectiles.Count && p.Owner >= 0 && p.Owner < Fighters.Length && p.Team >= 0 && p.Team <= MatchConfig.EnemyTeam);
+        }
+
         public uint Hash() => StateIO.Hash(Save());
 
         private void Sync(StateIO io)

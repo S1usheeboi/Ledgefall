@@ -17,7 +17,7 @@ namespace Ledgefall.Client
         public string PlayerName = "Player", ServerAddress = "127.0.0.1", SkippedVersion = "";
         public int ServerPort = Netcode.Protocol.DefaultPort;
         public int MasterVolume = 80, MusicVolume = 60, SfxVolume = 85;
-        public bool Fullscreen = true, VSync = true, ScreenShake = true, CheckUpdates = true;
+        public bool Fullscreen = true, VSync = true, ScreenShake = true, CheckUpdates = true, ShowPerformance;
         public int ResolutionIndex = -1;
         public int BestWaveSolo, BestWaveCoop;
         public readonly HashSet<string> Cleared = new HashSet<string>();
@@ -31,7 +31,7 @@ namespace Ledgefall.Client
             W("format", FormatVersion);
             W("name", PlayerName); W("server", ServerAddress); W("port", ServerPort); W("skippedVersion", SkippedVersion);
             W("volume.master", MasterVolume); W("volume.music", MusicVolume); W("volume.sfx", SfxVolume);
-            W("fullscreen", Fullscreen); W("vsync", VSync); W("shake", ScreenShake); W("checkUpdates", CheckUpdates); W("resolution", ResolutionIndex);
+            W("fullscreen", Fullscreen); W("vsync", VSync); W("shake", ScreenShake); W("checkUpdates", CheckUpdates); W("performance", ShowPerformance); W("resolution", ResolutionIndex);
             W("best.solo", BestWaveSolo); W("best.coop", BestWaveCoop);
             foreach (string c in Cleared) W("cleared." + c, 1);
             for (int k = 0; k < 3; k++)
@@ -64,6 +64,7 @@ namespace Ledgefall.Client
                     case "vsync": s.VSync = Bool(true); break;
                     case "shake": s.ScreenShake = Bool(true); break;
                     case "checkUpdates": s.CheckUpdates = Bool(true); break;
+                    case "performance": s.ShowPerformance = Bool(false); break;
                     case "resolution": s.ResolutionIndex = Int(-1, -1, 200); break;
                     case "best.solo": s.BestWaveSolo = Int(0, 0, 9999); break;
                     case "best.coop": s.BestWaveCoop = Int(0, 0, 9999); break;
@@ -95,7 +96,7 @@ namespace Ledgefall.Client
             {
                 try
                 {
-                    if (!File.Exists(p)) continue;
+                    if (!File.Exists(p) || new FileInfo(p).Length > 1024 * 1024) continue; // Real saves are a few kilobytes.
                     string text = File.ReadAllText(p);
                     if (text.Contains("format=")) return Parse(text);
                 }

@@ -84,6 +84,7 @@ namespace Ledgefall.UnityHost
         private void Update()
         {
             FitWindow();
+            MeasurePerformance();
             ReadPointer();
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if (Mathf.Abs(dt - Step) < 0.0025f) dt = Step; // On a 60 Hz screen this gives exactly one tick per picture.
@@ -206,6 +207,22 @@ namespace Ledgefall.UnityHost
                 try { using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, 0)) { s.Connect("192.0.2.1", 9); return ((IPEndPoint)s.LocalEndPoint).Address.ToString(); } }
                 catch (SocketException) { return "this PC's IP address"; }
             }
+        }
+
+        public string InstallFolder => Application.isEditor ? null : Path.GetDirectoryName(Application.dataPath);
+        public string Performance { get; private set; } = "";
+        private int _perfFrames;
+        private float _perfTime, _perfWorst;
+
+        private void MeasurePerformance()
+        {
+            _perfFrames++;
+            _perfTime += Time.unscaledDeltaTime;
+            _perfWorst = Mathf.Max(_perfWorst, Time.unscaledDeltaTime);
+            if (_perfTime < 1) return;
+            Performance = $"{Mathf.RoundToInt(_perfFrames / _perfTime)} fps   slowest {_perfWorst * 1000:0.0} ms   scripts {GC.GetTotalMemory(false) / 1048576} MB   total {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB";
+            _perfFrames = 0;
+            _perfTime = _perfWorst = 0;
         }
 
         public void InstallUpdate(UpdateService update)

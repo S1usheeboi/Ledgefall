@@ -71,11 +71,11 @@ namespace Ledgefall.Netcode
             }
         }
 
-        public static string CleanName(string name)
+        public static string CleanName(string name, int max = 14)
         {
             var sb = new StringBuilder();
             foreach (char c in name ?? "")
-                if (sb.Length < 14 && (char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' || c == '.')) sb.Append(c);
+                if (sb.Length < max && (char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' || c == '.')) sb.Append(c);
             string s = sb.ToString().Trim();
             return s.Length == 0 ? "Player" : s;
         }
@@ -144,13 +144,15 @@ namespace Ledgefall.Netcode
         public static RoomInfo Read(BinaryReader r)
         {
             var i = new RoomInfo { Code = r.ReadString(), Public = r.ReadBoolean(), Host = r.ReadByte(), YourSlot = r.ReadByte(), CpuFill = r.ReadByte() };
+            if (i.YourSlot >= MatchConfig.PlayerSlots || i.Host >= MatchConfig.PlayerSlots) throw new FormatException("Impossible seat.");
+            i.Code = i.Code.Length > Protocol.CodeLength ? i.Code.Substring(0, Protocol.CodeLength) : i.Code;
             i.Rules = MatchConfig.FromBytes(Protocol.ReadBlob(r, 4096));
             foreach (var m in i.Members)
             {
                 m.Present = r.ReadBoolean();
                 if (!m.Present) continue;
-                m.Ready = r.ReadBoolean(); m.Connected = r.ReadBoolean(); m.Name = r.ReadString();
-                m.Fighter = r.ReadByte(); m.Palette = r.ReadByte(); m.Team = r.ReadByte();
+                m.Ready = r.ReadBoolean(); m.Connected = r.ReadBoolean(); m.Name = Protocol.CleanName(r.ReadString(), 20);
+                m.Fighter = Math.Min((int)r.ReadByte(), Content.PlayableCount - 1); m.Palette = Math.Min((int)r.ReadByte(), 3); m.Team = Math.Min((int)r.ReadByte(), 3);
             }
             return i;
         }

@@ -121,8 +121,9 @@ namespace Ledgefall.Netcode
             StepConnection(now);
             if (_channel == null) return;
 
-            _channel.Poll(m => { try { Handle(m); } catch (Exception e) when (e is IOException || e is FormatException) { _channel.Dispose(); } });
-            if (_channel != null && !_channel.Open) { Lost(now); return; }
+            _channel.Poll(m => { try { Handle(m); } catch (Exception) { Fail(NetError.BadRequest, "The server sent something this game does not understand."); } });
+            if (_channel == null) return;
+            if (!_channel.Open) { Lost(now); return; }
             if (State != NetState.Online) return;
             if (now - _lastPing > 2000) { _lastPing = now; Send(Msg.Ping, w => w.Write((int)now)); }
             if (Match == null) return;
@@ -191,6 +192,7 @@ namespace Ledgefall.Netcode
                 case Msg.Error:
                     LastError = (NetError)r.ReadByte();
                     ErrorText = r.ReadString();
+                    if (ErrorText.Length > 120) ErrorText = ErrorText.Substring(0, 120);
                     if (LastError == NetError.VersionMismatch || LastError == NetError.ServerFull) Fail(LastError, ErrorText);
                     break;
                 case Msg.RoomState:
@@ -205,6 +207,7 @@ namespace Ledgefall.Netcode
                 case Msg.MatchStart:
                     _matchId = r.ReadUInt32();
                     int slot = r.ReadByte();
+                    if (slot >= MatchConfig.PlayerSlots) throw new FormatException("Impossible seat.");
                     Match = new RollbackSession(MatchConfig.FromBytes(Protocol.ReadBlob(r, 4096)), slot);
                     _matchJoinedAt = _lastPacketAt = _now();
                     _tcpFallback = _gotUdp = _clockKnown = false;

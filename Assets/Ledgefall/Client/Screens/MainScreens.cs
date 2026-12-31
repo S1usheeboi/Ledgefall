@@ -49,8 +49,8 @@ namespace Ledgefall.Client
             d.Text("LEDGEFALL", -864, 330, 132, Theme.Cloth, Align.Left);
             for (int i = 0; i < Content.PlayableCount; i++) FighterArt.Flag(d, i, 0, -834 + i * 66, 222, 50);
             DrawList_(d);
-            d.Text(Content.Fighters[who].Name, 470, 440, 62, Theme.Ink);
-            d.Text(Content.Fighters[who].Title, 470, 384, 30, Theme.Ink, Align.Center, false);
+            d.Text(Content.Fighters[who].Name, 470, -408, 54, Theme.Cloth);
+            d.Text(Content.Fighters[who].Title, 470, -455, 28, Theme.Cloth, Align.Center, false);
             Ui.Hint(d, Items[Index].Hint);
             Ui.Footer(d, App, App.Input.MenuPrompt("accept") + "  Select");
         }

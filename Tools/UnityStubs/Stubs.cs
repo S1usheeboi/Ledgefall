@@ -39,12 +39,14 @@ namespace UnityEngine
     public static class Screen { public static int width, height; public static Resolution currentResolution; public static Resolution[] resolutions; public static void SetResolution(int w, int h, FullScreenMode m) { } }
     public static class QualitySettings { public static int vSyncCount; }
     public static class GUIUtility { public static string systemCopyBuffer; }
-    public static class Application { public static bool runInBackground, isBatchMode; public static string version, persistentDataPath, dataPath; public static int targetFrameRate; public static void Quit() { } public static void OpenURL(string s) { } }
+    public static class Application { public static bool runInBackground, isBatchMode, isEditor; public static string version, persistentDataPath, dataPath; public static int targetFrameRate; public static void Quit() { } public static void OpenURL(string s) { } }
     public static class Debug { public static void Log(object o) { } public static void LogError(object o) { } public static void LogWarning(object o) { } public static void LogException(Exception e) { } }
+    public static class JsonUtility { public static string ToJson(object o) => null; public static T FromJson<T>(string s) => default; }
     public enum RuntimeInitializeLoadType { AfterSceneLoad }
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
     public class CreateAssetMenuAttribute : Attribute { public string menuName; } public class TooltipAttribute : Attribute { public TooltipAttribute(string s) { } }
 }
+namespace UnityEngine.Profiling { public static class Profiler { public static long GetTotalAllocatedMemoryLong() => 0; } }
 namespace UnityEngine.InputSystem.Controls { public class ButtonControl : InputControl<float> { public bool isPressed, wasPressedThisFrame; } public class KeyControl : ButtonControl { } public class DpadControl : InputControl<UnityEngine.Vector2> { public ButtonControl up, down, left, right; } public class StickControl : InputControl<UnityEngine.Vector2> { } }
 namespace UnityEngine.InputSystem
 {

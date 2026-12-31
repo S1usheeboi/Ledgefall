@@ -4,9 +4,9 @@
 
     Unity.exe -batchmode -quit -projectPath . -executeMethod Ledgefall.Editor.BuildTools.BuildWindows
 
-Set `LEDGEFALL_REPOSITORY=owner/name` first if the build should look for updates.
+A fork should change `DefaultRepository` in `BuildTools.cs`, or set `LEDGEFALL_REPOSITORY=owner/name`, so it looks for its own updates.
 
-**Server.** .NET 8 SDK: `dotnet run -c Release --project Server -- --port 7777`
+**Server.** .NET 10 SDK: `dotnet run -c Release --project Server -- --port 7777`
 
 **Tests.** `dotnet run -c Release --project Tools/HeadlessTests` runs everything. In Unity, Window > General > Test Runner > EditMode runs all but the server tests.
 

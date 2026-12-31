@@ -13,6 +13,8 @@ namespace Ledgefall.Server
     public sealed class ServerOptions
     {
         public int Port = Protocol.DefaultPort, MaxConnections = 400, MaxPerAddress = 8;
+        /// <summary>New connections one address may open per ten seconds.</summary>
+        public int MaxConnectsPerWindow = 30;
         public Func<long> Clock;
         public Action<string> Log = _ => { };
     }
@@ -28,7 +30,8 @@ namespace Ledgefall.Server
         public Room Room;
         public int Slot;
         public long LostAt, ConnectedAt, LastHeard;
-        public int Budget = 40;
+        public int Budget = 40, Messages;
+        public long LastAction;
         public bool Connected => Channel != null && Channel.Open;
     }
 
@@ -38,7 +41,11 @@ namespace Ledgefall.Server
     /// </summary>
     public sealed class GameServer : IDisposable
     {
-        private const int ResumeWindowMs = 30000, IdleTimeoutMs = 20000, HelloTimeoutMs = 5000;
+        private const int ResumeWindowMs = 30000, IdleTimeoutMs = 20000, HelloTimeoutMs = 5000, LobbyIdleMs = 15 * 60000;
+        private const int MaxMessagesPerSecond = 300, MaxWrongCodes = 20;
+
+        /// <summary>Limits that must survive reconnecting, so they belong to the address and not the connection.</summary>
+        private sealed class AddressRecord { public int Connects, WrongCodes; }
 
         private readonly ServerOptions _options;
         private readonly Func<long> _now;
@@ -47,7 +54,8 @@ namespace Ledgefall.Server
         private readonly Dictionary<ulong, Session> _byToken = new Dictionary<ulong, Session>();
         private readonly Dictionary<string, Room> _rooms = new Dictionary<string, Room>();
         private readonly byte[] _buffer = new byte[2048];
-        private long _lastRefill;
+        private readonly Dictionary<IPAddress, AddressRecord> _addresses = new Dictionary<IPAddress, AddressRecord>();
+        private long _lastRefill, _lastWindow;
 
         public int Port { get; }
         public int RoomCount => _rooms.Count;
@@ -74,7 +82,17 @@ namespace Ledgefall.Server
             if (now - _lastRefill > 1000)
             {
                 _lastRefill = now;
-                foreach (var s in _sessions) s.Budget = Math.Min(40, s.Budget + 15);
+                foreach (var s in _sessions) { s.Budget = Math.Min(40, s.Budget + 15); s.Messages = 0; }
+            }
+            if (now - _lastWindow > 10000)
+            {
+                _lastWindow = now;
+                foreach (var a in _addresses.ToArray())
+                {
+                    a.Value.Connects = 0;
+                    a.Value.WrongCodes = Math.Max(0, a.Value.WrongCodes - 5);
+                    if (a.Value.WrongCodes == 0) _addresses.Remove(a.Key); // Keeps the table from growing for ever.
+                }
             }
             foreach (var s in _sessions.ToArray())
             {
@@ -82,10 +100,17 @@ namespace Ledgefall.Server
                 s.Channel.Poll(m =>
                 {
                     s.LastHeard = now;
+                    if (++s.Messages > MaxMessagesPerSecond) { s.Channel?.Dispose(); return; }
                     try { Handle(s, m); }
-                    catch (Exception e) when (e is IOException || e is FormatException) { s.Channel?.Dispose(); }
+                    catch (Exception e)
+                    {
+                        // One bad message costs its sender the connection, never everyone else the server.
+                        if (!(e is IOException || e is FormatException)) _options.Log("rejected message: " + e.GetType().Name + " " + e.Message);
+                        s.Channel?.Dispose();
+                    }
                 });
-                bool silent = now - s.LastHeard > IdleTimeoutMs || !s.Greeted && now - s.ConnectedAt > HelloTimeoutMs;
+                bool parked = s.Greeted && s.Room?.Match == null && now - s.LastAction > LobbyIdleMs;
+                bool silent = parked || now - s.LastHeard > IdleTimeoutMs || !s.Greeted && now - s.ConnectedAt > HelloTimeoutMs;
                 if (s.Channel != null && silent) s.Channel.Dispose();
                 if (s.Channel == null || s.Channel.Open) continue;
                 s.Channel = null;
@@ -96,20 +121,39 @@ namespace Ledgefall.Server
                 else s.Room.Broadcast();
             }
             ReceiveUdp(now);
-            foreach (var room in _rooms.Values.ToArray()) room.Match?.Update(now, SendDatagram);
+            foreach (var room in _rooms.Values.ToArray())
+            {
+                try { room.Match?.Update(now, SendDatagram); }
+                catch (Exception e)
+                {
+                    _options.Log($"{room.Info.Code}: match stopped after an error: {e}");
+                    room.MatchFinished();
+                }
+            }
         }
 
         private void Accept(long now)
         {
             while (_listener.Poll(0, SelectMode.SelectRead))
             {
-                Socket socket;
-                try { socket = _listener.Accept(); }
-                catch (SocketException) { return; }
-                var address = ((IPEndPoint)socket.RemoteEndPoint).Address;
-                if (_sessions.Count >= _options.MaxConnections || _sessions.Count(s => address.Equals(s.Address)) >= _options.MaxPerAddress) { socket.Close(); continue; }
-                _sessions.Add(new Session { Channel = new MessageChannel(socket), Address = address, ConnectedAt = now, LastHeard = now });
+                Socket socket = null;
+                try
+                {
+                    socket = _listener.Accept();
+                    var address = ((IPEndPoint)socket.RemoteEndPoint).Address;
+                    bool refuse = ++Record(address).Connects > _options.MaxConnectsPerWindow || _sessions.Count >= _options.MaxConnections
+                        || _sessions.Count(s => address.Equals(s.Address)) >= _options.MaxPerAddress;
+                    if (refuse) { socket.Close(); continue; }
+                    _sessions.Add(new Session { Channel = new MessageChannel(socket), Address = address, ConnectedAt = now, LastHeard = now, LastAction = now });
+                }
+                catch (Exception e) when (e is SocketException || e is ObjectDisposedException) { socket?.Close(); } // Gone before we looked.
             }
+        }
+
+        private AddressRecord Record(IPAddress a)
+        {
+            if (!_addresses.TryGetValue(a, out var r)) _addresses[a] = r = new AddressRecord();
+            return r;
         }
 
         private void Remove(Session s)
@@ -143,6 +187,7 @@ namespace Ledgefall.Server
             if (type == Msg.Ping) { int t = r.ReadInt32(); s.Channel.Send(Protocol.Message(Msg.Pong, w => w.Write(t))); return; }
             if (--s.Budget < 0) { SendError(s, NetError.TooManyRequests, "Slow down a little."); return; }
 
+            s.LastAction = _now();
             var room = s.Room;
             switch (type)
             {
@@ -157,9 +202,10 @@ namespace Ledgefall.Server
                 }
                 case Msg.JoinRoom:
                 {
-                    s.Budget -= 4; // Guessing codes burns through the allowance quickly.
                     string code = r.ReadString();
-                    if (!_rooms.TryGetValue(code, out var target)) { SendError(s, NetError.RoomNotFound, "No room uses that code."); break; }
+                    var record = Record(s.Address);
+                    if (record.WrongCodes >= MaxWrongCodes) { SendError(s, NetError.TooManyRequests, "Too many wrong codes. Wait a moment."); break; }
+                    if (!_rooms.TryGetValue(code, out var target)) { record.WrongCodes++; SendError(s, NetError.RoomNotFound, "No room uses that code."); break; }
                     if (target.Match != null) { SendError(s, NetError.MatchInProgress, "That room is in a match. Try again when it ends."); break; }
                     if (target.FreeSlot() < 0) { SendError(s, NetError.RoomFull, "That room is full."); break; }
                     Leave(s);
@@ -268,13 +314,21 @@ namespace Ledgefall.Server
             return room;
         }
 
+        /// <summary>Two people in a room never share a name, however similar the letter case.</summary>
+        private static string UniqueName(Room room, string name)
+        {
+            string candidate = name;
+            for (int n = 2; room.Info.Members.Any(m => m.Present && string.Equals(m.Name, candidate, StringComparison.OrdinalIgnoreCase)); n++) candidate = name + " " + n;
+            return candidate;
+        }
+
         private static void Join(Session s, Room room)
         {
             int slot = room.FreeSlot();
             s.Room = room;
             s.Slot = slot;
             room.Seats[slot] = s;
-            room.Info.Members[slot] = new RoomMember { Present = true, Connected = true, Name = s.Name, Fighter = slot, Team = slot };
+            room.Info.Members[slot] = new RoomMember { Present = true, Connected = true, Name = UniqueName(room, s.Name), Fighter = slot, Team = slot };
             if (room.Seats.Count(x => x != null) == 1) room.Info.Host = slot;
             room.Broadcast();
         }
