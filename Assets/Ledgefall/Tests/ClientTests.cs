@@ -235,6 +235,19 @@ namespace Ledgefall.Tests
             }
         }
 
+        [Test] public void ShortSigningKeysAreRejected()
+        {
+            var data = new byte[] { 1, 2, 3 };
+            foreach (int bits in new[] { 1024, 2048 })
+                using (var rsa = new RSACryptoServiceProvider(bits))
+                {
+                    var k = rsa.ExportParameters(true);
+                    Assert.AreEqual(bits, k.Modulus.Length * 8);
+                    bool accepted = ReleaseSignature.Verify(data, ReleaseSignature.Sign(data, k), Convert.ToBase64String(k.Modulus), Convert.ToBase64String(k.Exponent));
+                    Assert.AreEqual(bits >= ReleaseSignature.MinimumBits, accepted);
+                }
+        }
+
         [Test] public void OldPackageUnderANewTagIsNotInstallable()
         {
             using (var lab = new Lab("1.1.0", packageVersion: "0.5.0"))

@@ -14,6 +14,7 @@ namespace Ledgefall.Editor
     /// </summary>
     public static class SigningKey
     {
+        private const int Bits = 3072;
         private const string PublicFile = "Assets/Ledgefall/Client/Updates/ReleaseKey.cs";
         private static string PrivateFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Ledgefall signing key", "private-key.txt");
         [Serializable] private sealed class Stored { public string Modulus, Exponent, P, Q, DP, DQ, InverseQ, D; }
@@ -21,18 +22,25 @@ namespace Ledgefall.Editor
         [MenuItem("Ledgefall/Create Signing Key")]
         public static void Create()
         {
-            if (File.Exists(PrivateFile)) { Debug.LogWarning("A signing key already exists and was kept: " + PrivateFile); WritePublic(Load()); return; }
-            if (ReleaseKey.Modulus.Length > 0) { Debug.LogError("This project already has a public key, but its private half is not on this computer. Restore your backup to " + PrivateFile); return; }
-            using (var rsa = RSA.Create())
+            if (File.Exists(PrivateFile) && Load().Modulus.Length * 8 < Bits)
             {
-                rsa.KeySize = 3072;
+                // Keys this short can be broken. Set it aside so nothing is lost, then make a proper one.
+                File.Move(PrivateFile, PrivateFile + ".too-weak-do-not-use-" + DateTime.Now.ToString("yyyyMMddHHmmss"));
+            }
+            else if (File.Exists(PrivateFile)) { Debug.LogWarning("A signing key already exists and was kept: " + PrivateFile); WritePublic(Load()); return; }
+            else if (ReleaseKey.Modulus.Length > 0) { Debug.LogError("This project already has a public key, but its private half is not on this computer. Restore your backup to " + PrivateFile); return; }
+            // Unity's RSA.Create() ignores KeySize and makes 1024-bit keys, so the size is passed here and then checked.
+            using (var rsa = new RSACryptoServiceProvider(Bits))
+            {
+                rsa.PersistKeyInCsp = false;
                 var k = rsa.ExportParameters(true);
+                if (k.Modulus.Length * 8 != Bits) { Debug.LogError("The key came out with the wrong size and was thrown away."); return; }
                 string B(byte[] b) => Convert.ToBase64String(b);
                 Directory.CreateDirectory(Path.GetDirectoryName(PrivateFile));
                 File.WriteAllText(PrivateFile, JsonUtility.ToJson(new Stored { Modulus = B(k.Modulus), Exponent = B(k.Exponent), P = B(k.P), Q = B(k.Q), DP = B(k.DP), DQ = B(k.DQ), InverseQ = B(k.InverseQ), D = B(k.D) }));
                 WritePublic(k);
             }
-            Debug.Log("Signing key created. Back up this file somewhere private and never share it: " + PrivateFile);
+            Debug.Log(Bits + "-bit signing key created. Back up this file somewhere private and never share it: " + PrivateFile);
         }
 
         private static void WritePublic(RSAParameters k)

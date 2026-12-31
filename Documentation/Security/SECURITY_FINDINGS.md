@@ -19,6 +19,7 @@
 | SEC-013 | INFORMATIONAL | Client | Accepted | Offline play can be modified locally |
 | SEC-014 | LOW | Distribution | Open, documented | The program has no Windows code-signing certificate |
 | SEC-015 | LOW | Moderation | Open, documented | No kick, report or ban tools |
+| SEC-016 | HIGH | Release signing | Fixed, retested | The key tool made breakable 1024-bit keys |
 | QA-001 | MEDIUM | Input | Fixed, retested | Quick taps were lost on screens faster than 60 Hz |
 | QA-002 | LOW | Balance | Open, documented | At CPU level 9 Pip wins about 70% and Bram about 35% |
 
@@ -46,5 +47,7 @@
 **SEC-011, SEC-012.** *Fixes:* pinned commits, enforced by the gate; startup check against shipped hashes (`ChangedGameFilesAreDetected`).
 
 **SEC-014.** Windows SmartScreen may warn on first launch. Certificates cost money, which the project rules out for now.
+
+**SEC-016.** *Found by* measuring the first key made in Unity, which ignored the requested size. *Impact:* someone with large resources could forge updates. The key was never used for a release. *Fix:* size set another way and checked; the game and the gate refuse keys under 2048 bits. *Test:* `ShortSigningKeysAreRejected`.
 
 **QA-001.** *Found by* playing in Unity. *Test:* `TapsBetweenTicksAreNotLost`.
