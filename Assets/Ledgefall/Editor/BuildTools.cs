@@ -12,6 +12,20 @@ namespace Ledgefall.Editor
     {
         public const string Output = "Builds/Windows/Ledgefall.exe";
 
+        /// <summary>Builds, then puts a playable copy in a "Ledgefall" folder on the desktop.</summary>
+        [MenuItem("Ledgefall/Build and Copy to Desktop")]
+        public static void BuildToDesktop()
+        {
+            BuildWindows();
+            string from = Path.GetFullPath(Path.GetDirectoryName(Output));
+            if (!File.Exists(Path.Combine(from, UpdateInstaller.Marker))) return; // The build failed and said why.
+            string to = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Ledgefall");
+            // Only ever replace a folder that is clearly an earlier copy of this game.
+            if (Directory.Exists(to) && !File.Exists(Path.Combine(to, UpdateInstaller.Marker))) { Debug.LogError(to + " exists but is not a Ledgefall build, so it was left alone."); return; }
+            UpdateInstaller.Swap(from, to, Path.GetFullPath("Temp/DesktopBackup"));
+            Debug.Log("Playable copy: " + Path.Combine(to, "Ledgefall.exe"));
+        }
+
         /// <summary>Command line: Unity -batchmode -quit -projectPath . -executeMethod Ledgefall.Editor.BuildTools.BuildWindows</summary>
         [MenuItem("Ledgefall/Build Windows")]
         public static void BuildWindows()

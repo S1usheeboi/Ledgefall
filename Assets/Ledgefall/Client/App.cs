@@ -88,6 +88,7 @@ namespace Ledgefall.Client
                 d.Rect(-541, 470, 18, 64, Theme.Yellow.Fade(a));
                 d.Text(_toast, 0, 470, 30, Theme.Cloth.Fade(a));
             }
+            DrawVersion(d);
             if (_curtain > 0)
             {
                 // Two signal-flag bars sweep off when a new screen arrives.
@@ -95,6 +96,14 @@ namespace Ledgefall.Client
                 d.Rect(0, 540 - 270 * t * t, 1960, 545 * t * t, Theme.Yellow);
                 d.Rect(0, -540 + 270 * t * t, 1960, 545 * t * t, Theme.Red);
             }
+        }
+
+        /// <summary>Always on top in the bottom right corner, in menus and in matches.</summary>
+        private void DrawVersion(DrawList d)
+        {
+            string text = "v" + Platform.Version;
+            d.Text(text, 942, -519, 26, Theme.Ink.Fade(0.85f), Align.Right); // Shadow, for bright stages.
+            d.Text(text, 940, -517, 26, Theme.Cloth, Align.Right);
         }
 
         public void Push(Screen s) { s.App = this; _stack.Add(s); if (!s.Overlay) _curtain = 12; s.Enter(); }

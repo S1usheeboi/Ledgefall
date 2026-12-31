@@ -147,7 +147,6 @@ namespace Ledgefall.Client
             d.Rect(0, -510, 1960, 62, Theme.Ink);
             float x = -860;
             foreach (string p in prompts) { d.Text(p, x, -508, 26, Theme.Cloth, Align.Left, false); x += 60 + p.Length * 14.5f; }
-            d.Text("v" + app.Platform.Version, 900, -508, 22, Theme.Muted.Fade(0.7f), Align.Right, false);
         }
     }
 

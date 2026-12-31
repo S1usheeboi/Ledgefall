@@ -391,6 +391,21 @@ namespace Ledgefall.Tests
             }
         }
 
+        [Test] public void VersionShowsInMenusAndMatches()
+        {
+            using (var a = new AppDriver(1))
+            {
+                Assert.IsTrue(a.Shows("v1.0.0"));
+                var s = new MatchSetup { Stage = 0, Cpus = 1 };
+                s.Seats[0] = new Seat { Device = 10 };
+                a.App.Push(new MatchScreen(s));
+                a.Run(200);
+                Assert.IsTrue(a.Shows("v1.0.0"));
+                var c = a.Draw().Commands.Last(x => x.Text == "v1.0.0");
+                Assert.IsTrue(c.X > 900 && c.Y < -500, "bottom right corner");
+            }
+        }
+
         [Test] public void EveryScreenDraws()
         {
             var setup = new MatchSetup();

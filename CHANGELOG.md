@@ -4,6 +4,10 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+- The version number shows in the bottom right corner of every screen, including matches.
+- Unity menu: Build and Copy to Desktop.
+
 ## [0.1.0] - 2026-12-31
 - Six original fighters, each with ground, air, heavy and special moves, a grab, and four colours.
 - Four fighting stages and a practice room.

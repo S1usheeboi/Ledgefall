@@ -7,6 +7,7 @@
 
 ## Set up once
 - Settings > Secrets and variables > Actions: add `UNITY_LICENSE` (the contents of your `.ulf` file), `UNITY_EMAIL` and `UNITY_PASSWORD`, as described at https://game.ci/docs/github/activation. A free Personal licence is meant to work.
+- Then set the repository *variable* `UNITY_READY` to `true`. Until then the Release workflow runs the tests and skips building.
 - GameCI may not have an image for Unity 6000.7.1f1 yet. If the build step cannot find one, build your own image, push it to a registry, and set the repository variable `UNITY_IMAGE`.
 - Settings > Actions > General: allow Actions to create pull requests.
 - Settings > Branches: protect `main`, require a pull request and the `tests` check. On private repositories this may need a paid GitHub plan.

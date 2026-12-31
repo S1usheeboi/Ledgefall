@@ -13,6 +13,8 @@ jobs:
     uses: ./.github/workflows/tests.yml
   publish:
     needs: tests
+    # Stays off until the Unity licence secrets exist. See Documentation/RELEASING.md.
+    if: vars.UNITY_READY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
