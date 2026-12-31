@@ -11,5 +11,6 @@
     <Compile Include="../../Assets/Ledgefall/Simulation/**/*.cs" />
     <Compile Include="../../Assets/Ledgefall/Netcode/**/*.cs" />
     <Compile Include="../../Assets/Ledgefall/Client/**/*.cs" />
+    <Compile Include="../../Server/Runtime/**/*.cs" />
   </ItemGroup>
 </Project>

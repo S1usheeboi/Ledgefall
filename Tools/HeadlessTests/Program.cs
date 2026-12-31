@@ -5,6 +5,9 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 
+if (args.Length > 1 && args[0] == "--preview") { Preview.Run(args[1]); return 0; }
+if (args.Length > 1 && args[0] == "--film") { Preview.Film(args[1], args.Length > 2 ? int.Parse(args[2]) : 8, args.Length > 3 ? int.Parse(args[3]) : 0, 1); return 0; }
+
 int passed = 0;
 var failures = new List<string>();
 string filter = args.FirstOrDefault() ?? "";

@@ -1,0 +1,7 @@
+{
+  "name": "com.ledgefall.server",
+  "version": "1.0.0",
+  "displayName": "Ledgefall Server Core",
+  "description": "Lobby and match host. Shared by the dedicated server and the in-game 'Host on this PC' option.",
+  "unity": "6000.0"
+}

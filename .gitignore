@@ -27,3 +27,5 @@ Thumbs.db
 *.pfx
 *.pem
 .env
+/Assets/Resources/BuildInfo.txt
+/Assets/Resources/BuildInfo.txt.meta
