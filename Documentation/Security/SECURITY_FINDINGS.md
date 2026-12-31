@@ -21,6 +21,7 @@
 | SEC-015 | LOW | Moderation | Open, documented | No kick, report or ban tools |
 | SEC-016 | HIGH | Release signing | Fixed, retested | The key tool made breakable 1024-bit keys |
 | QA-001 | MEDIUM | Input | Fixed, retested | Quick taps were lost on screens faster than 60 Hz |
+| QA-003 | LOW | Interface | Fixed, retested | Performance display covered the footer; tall fighters covered their name on the title screen |
 | QA-002 | LOW | Balance | Open, documented | At CPU level 9 Pip wins about 70% and Bram about 35% |
 
 ## Details
