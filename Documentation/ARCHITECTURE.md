@@ -18,7 +18,7 @@ Everything but `UnityHost` and `Editor` is plain C# with engine references switc
    - *Photon Quantum/Fusion:* suited to the job, but tied to a paid service beyond a free tier.
    - *LiteNetLib:* a good free transport. Our traffic is one small repeating packet plus a lobby, so it would save little. It can replace the socket code in `NetClient` and `GameServer` later.
 4. **AI lives inside the simulation.** CPU fighters cost no bandwidth, and a player who drops is handed to the AI by a single input bit until they return.
-5. **The game draws seven shapes.** Screens output a `DrawList` of rectangles, circles and text. Unity shows it with SpriteRenderers. This keeps art replaceable and lets tests render real screens.
+5. **The game draws a list of shapes.** Screens output a `DrawList` of flat shapes, text and lit solids. Unity shows it with sprites, text and one small shader. Solids get their perspective in `Solids.cs`, where depth 0 lands exactly on the flat picture, so visuals always match hitboxes. Tests can render real screens without Unity.
 6. **Built-in render pipeline.** Unity supports it through the whole 6.7 LTS but removes it in Unity 7. Only default sprite and font materials are used, so moving to URP should need little work.
 7. **ScriptableObjects hold art, not rules.** Gameplay data is C# because the server and tests must read it without Unity.
 

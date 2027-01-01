@@ -19,13 +19,16 @@ namespace Ledgefall.UnityHost
 
         public DeviceReader()
         {
+            // By default Unity switches controllers off whenever the window loses focus, even for a moment behind a
+            // notification or overlay, and some never wake up again.
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             for (var c = Code.A; c < Code.Count; c++)
                 if (Enum.TryParse(c.ToString(), out Key key)) _keys.Add((c, key));
         }
 
         /// <summary>Text typed since the last call. Backspace is '\b' and Enter is '\r'.</summary>
         public string TakeTyped() { string s = _typed.ToString(); _typed.Clear(); return s; }
-        private void OnText(char c) => _typed.Append(c);
+        private void OnText(char c) { if (UnityEngine.Application.isFocused) _typed.Append(c); }
 
         /// <summary>Devices for one game tick.</summary>
         public List<DeviceState> Commit()
@@ -45,20 +48,22 @@ namespace Ledgefall.UnityHost
                 if (keyboard != null) keyboard.onTextInput += OnText;
                 _listening = keyboard;
             }
+            bool focused = UnityEngine.Application.isFocused; // Typing in another window must not steer the game.
             if (keyboard != null)
             {
                 var left = State(KeysLeftId, DeviceKind.KeysLeft, "Keyboard, left hand");
                 var right = State(KeysRightId, DeviceKind.KeysRight, "Keyboard, right hand");
-                foreach (var (code, key) in _keys) { Take(left, code, keyboard[key]); Take(right, code, keyboard[key]); }
+                foreach (var (code, key) in _keys) { Take(left, code, keyboard[key], focused); Take(right, code, keyboard[key], focused); }
                 var mouse = Mouse.current;
-                if (mouse != null) Take(left, Code.MouseLeft, mouse.leftButton);
-                if (mouse != null) Take(left, Code.MouseRight, mouse.rightButton);
-                if (mouse != null) Take(left, Code.MouseMiddle, mouse.middleButton);
+                if (mouse != null) Take(left, Code.MouseLeft, mouse.leftButton, focused);
+                if (mouse != null) Take(left, Code.MouseRight, mouse.rightButton, focused);
+                if (mouse != null) Take(left, Code.MouseMiddle, mouse.middleButton, focused);
             }
 
             int number = 0;
             foreach (var pad in Gamepad.all)
             {
+                if (!pad.enabled) InputSystem.EnableDevice(pad);
                 var s = State(100 + pad.deviceId, DeviceKind.Pad, "Controller " + ++number);
                 string about = (pad.description.manufacturer + " " + pad.description.product + " " + pad.layout).ToLowerInvariant();
                 s.Family = about.Contains("sony") || about.Contains("dualshock") || about.Contains("dualsense") || about.Contains("playstation") ? "playstation" : "xbox";
@@ -75,9 +80,12 @@ namespace Ledgefall.UnityHost
             // Older generic sticks have no standard layout; buttons map in order and can be remapped in settings.
             foreach (var stick in Joystick.all)
             {
+                if (!stick.enabled) InputSystem.EnableDevice(stick);
                 var s = State(100 + stick.deviceId, DeviceKind.Pad, "Controller " + ++number);
                 var v = stick.stick.ReadUnprocessedValue();
                 s.LX = v.x; s.LY = v.y;
+                var hat = stick.hatswitch;
+                if (hat != null) { Take(s, Code.PadUp, hat.up); Take(s, Code.PadDown, hat.down); Take(s, Code.PadLeft, hat.left); Take(s, Code.PadRight, hat.right); }
                 var order = new[] { Code.PadSouth, Code.PadEast, Code.PadWest, Code.PadNorth, Code.PadL1, Code.PadR1, Code.PadL2, Code.PadR2, Code.PadSelect, Code.PadStart };
                 int n = 0;
                 foreach (var control in stick.allControls)
@@ -85,7 +93,7 @@ namespace Ledgefall.UnityHost
             }
         }
 
-        private static void Take(DeviceState s, Code c, ButtonControl b) => s.Sample(c, b.isPressed, b.wasPressedThisFrame);
+        private static void Take(DeviceState s, Code c, ButtonControl b, bool listen = true) => s.Sample(c, listen && b.isPressed, listen && b.wasPressedThisFrame);
 
         private DeviceState State(int id, DeviceKind kind, string name)
         {

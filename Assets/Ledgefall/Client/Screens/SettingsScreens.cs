@@ -62,7 +62,7 @@ namespace Ledgefall.Client
 
         public override void Enter()
         {
-            Add("Device", () => Kinds[(int)_kind], d => _kind = (DeviceKind)RulesScreen.Cycle((int)_kind, d, 0, 2), "The left stick always moves. The right stick always throws heavy attacks.");
+            Add("Device", () => Kinds[(int)_kind], d => _kind = (DeviceKind)RulesScreen.Cycle((int)_kind, d, 0, 2), "The left stick moves, and the D-pad works too. The right stick throws heavy attacks.");
             for (int i = 0; i < Names.Length; i++)
             {
                 int n = i;

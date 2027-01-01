@@ -99,7 +99,7 @@ namespace Ledgefall.Client
                 if (n.Alt2) { App.Platform.CopyText(room.Code); App.Toast("Copied room code " + room.Code); }
                 if (me.Ready) continue;
                 int fighter = me.Fighter, palette = me.Palette, team = me.Team;
-                if (n.X != 0) fighter = (fighter + n.X + Content.PlayableCount) % Content.PlayableCount;
+                if (n.X != 0) fighter = Wallet.NextOwned(App.Save, fighter, n.X);
                 if (n.NextTab) palette = (palette + 1) % 4;
                 if (n.PrevTab) palette = (palette + 3) % 4;
                 if (n.Y != 0) team = (team + n.Y + 4) % 4;

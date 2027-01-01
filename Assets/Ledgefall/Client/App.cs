@@ -141,13 +141,18 @@ namespace Ledgefall.Client
 
         public void Shutdown() { SaveNow(); Net.Dispose(); Platform.StopHost(); }
 
-        /// <summary>One player's input when only one person is playing on this PC: whichever device they are using.</summary>
+        /// <summary>One player's input when only one person is playing on this PC: every device works, and the strongest stick wins.</summary>
         public InputFrame AnyDeviceInput()
         {
-            var best = Input.Game(Input.LastDevice);
-            if (!best.Equals(default)) return best;
-            foreach (var d in Input.Devices) { var i = Input.Game(d.Id); if (!i.Equals(default)) return i; }
-            return default;
+            int x = 0, y = 0;
+            var buttons = Buttons.None;
+            foreach (var d in Input.Devices)
+            {
+                var i = Input.Game(d.Id);
+                buttons |= i.Buttons;
+                if (i.X * i.X + i.Y * i.Y > x * x + y * y) { x = i.X; y = i.Y; }
+            }
+            return new InputFrame(x, y, buttons);
         }
     }
 

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 namespace Ledgefall.Simulation
 {
     /// <summary>
-    /// All gameplay data. To add a fighter: add an entry here, a skin in Client/Skins.cs, done.
+    /// All gameplay data. To add a fighter: add an entry here or in Recruits.cs, and a skin in Client/Rendering/Skins.cs at the same position.
     /// Hitbox columns: start, end, x, y, radius, damage, angle, base launch, launch growth per 100%.
     /// </summary>
-    public static class Content
+    public static partial class Content
     {
         public static readonly List<ProjectileDef> Projectiles = new List<ProjectileDef>();
         public static readonly List<FighterDef> Fighters = new List<FighterDef>();
@@ -23,6 +23,16 @@ namespace Ledgefall.Simulation
             Fighters.Add(Orla());
             Fighters.Add(Nimba());
             Fighters.Add(Sable());
+            Fighters.Add(Maren());
+            Fighters.Add(Cobb());
+            Fighters.Add(Juno());
+            Fighters.Add(Thistle());
+            Fighters.Add(Moth());
+            Fighters.Add(Oko());
+            Fighters.Add(Digby());
+            Fighters.Add(Glace());
+            Fighters.Add(Rivet());
+            Fighters.Add(Quill());
             PlayableCount = Fighters.Count;
             Fighters.Add(Drone());
             Fighters.Add(Brute());

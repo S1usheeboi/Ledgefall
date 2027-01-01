@@ -4,6 +4,17 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+- **New look:** fighters, stages, projectiles and scenery are now lit 3D shapes with real depth. The fight itself stays on a flat plane, so hits and timing did not change.
+- **Ten new fighters:** Maren, Cobb, Juno, Thistle, Moth, Oko, Digby, Glace, Rivet and Quill, each with four signature moves and four colours.
+- **Fighter Hub:** win matches to earn points, then recruit new fighters. Anyone can be tried in training first. The original six stay free.
+- **Controllers:** the left stick is now the default for moving and always beats the D-pad, which still works. Old settings move over by themselves.
+- Fixed a controller losing its fighter after a short wireless dropout, when Windows lists controllers nobody is holding, or when the window loses focus for a moment.
+- Fixed running stopping when the stick was held slightly downward.
+- Fighters cast a shadow where they will land.
+- Online play needs version 0.2.0 on both sides.
+- Removed Art Packs, which only worked with the old flat drawings.
+
 ## [0.1.2] - 2026-12-31
 - Security audit: updates must be signed, the server survives floods and broken clients, a bad server can no longer crash the game, and room codes resist guessing. See Documentation/Security.
 - Changed game files are noticed at startup. Performance display in graphics settings.

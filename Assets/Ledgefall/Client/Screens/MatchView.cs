@@ -9,7 +9,7 @@ namespace Ledgefall.Client
     /// </summary>
     public sealed class MatchView
     {
-        private sealed class Actor { public Pose Pose; public float Flash, Shown, Pop; public int Def = -1; }
+        private sealed class Actor { public Pose Pose; public float Flash, Shown, Pop, Turn = 36; public int Def = -1; }
 
         private readonly App _app;
         private readonly Camera _camera = new Camera();
@@ -43,6 +43,9 @@ namespace Ledgefall.Client
                 // Rotation snaps when a spin ends, otherwise fighters would unwind.
                 if (Math.Abs(target.Spin - a.Pose.Spin) > 120) a.Pose.Spin = target.Spin;
                 if (f.Hitlag == 0 || f.State == FState.Hitstun) a.Pose = Pose.Blend(a.Pose, target, snap);
+                // Fighters face the player a little while idle, and turn side-on to strike so reach reads true.
+                float turn = f.State == FState.Attack ? 14 : f.State == FState.Hitstun || f.State == FState.Ledge || f.State == FState.Knockdown ? 24 : f.State == FState.Taunt ? 62 : 36;
+                a.Turn += (turn - a.Turn) * 0.25f;
                 a.Flash *= 0.78f;
                 a.Pop *= 0.86f;
                 a.Shown += (f.Damage / 10f - a.Shown) * 0.35f;
@@ -95,8 +98,12 @@ namespace Ledgefall.Client
         {
             StageArt.Background(d, w.Config.Stage, _camera, _time);
             StageArt.Platforms(d, w, _camera);
+            foreach (var f in w.Fighters) if (f.Alive) { StageArt.Shadow(d, w, _camera, f); DrawBehind(d, w, f); }
+            foreach (var p in w.Projectiles) if (p.Active) DrawProjectile(d, p, true);
+            d.View();
             foreach (var f in w.Fighters) if (f.Alive) DrawFighter(d, w, f);
-            foreach (var p in w.Projectiles) if (p.Active) DrawProjectile(d, p);
+            foreach (var p in w.Projectiles) if (p.Active) DrawProjectile(d, p, false);
+            foreach (var f in w.Fighters) if (f.Alive) DrawShield(d, w, f);
             _fx.Draw(d, _camera);
             if (ShowHitboxes) DrawBoxes(d, w);
             foreach (var f in w.Fighters) if (f.Alive) DrawTag(d, w, f);
@@ -110,34 +117,43 @@ namespace Ledgefall.Client
             }
         }
 
+        private void Place(Fighter f, out float x, out float y, out float h) { x = _camera.SX(f.X / 1000f); y = _camera.SY(f.Y / 1000f); h = f.Def.Height / 1000f * _camera.Scale; }
+
+        /// <summary>Flat effects that belong behind the fighters.</summary>
+        private void DrawBehind(DrawList d, World w, Fighter f)
+        {
+            if (f.State != FState.Attack) return;
+            Place(f, out float x, out float y, out float h);
+            var m = f.MoveDef;
+            if (m.ChargeFrame > 0 && f.Charge > 0 && f.StateFrame <= m.ChargeFrame + 1) { float c = f.Charge / 60f; d.Glow(x, y + h * 0.5f, h * (0.7f + c * 0.5f), Theme.Yellow.Fade(0.35f + 0.35f * c * (0.6f + 0.4f * (float)Math.Sin(_time * 40)))); }
+            DrawSwing(d, f, m, _camera.Scale);
+        }
+
         private void DrawFighter(DrawList d, World w, Fighter f)
         {
             var a = _actors[f.Slot];
-            float s = _camera.Scale, x = _camera.SX(f.X / 1000f), y = _camera.SY(f.Y / 1000f), h = f.Def.Height / 1000f * s;
+            Place(f, out float x, out float y, out float h);
+            float s = _camera.Scale;
             var color = ColorOf(w, f);
-            if (f.State == FState.Respawn) { d.Ellipse(x, y - 0.12f * s, 2.3f * s, 0.55f * s, color); d.Ellipse(x, y - 0.04f * s, 2f * s, 0.36f * s, color.Light(0.55f)); }
-            if (f.Grounded) d.Ellipse(x, y, f.Def.HalfWidth / 1000f * 2.6f * s, 0.16f * s, Theme.Ink.Fade(0.28f));
+            if (f.State == FState.Respawn) { d.Surface(0.5f); d.Drum(new V3(x, y - 0.3f * s), new V3(x, y), 0.8f * s, 1.15f * s, color); d.Surface(0.9f); d.Hoop(new V3(x, y), new V3(1.15f * s, 0), new V3(0, 0, 1.15f * s), 0.06f * s, Theme.Cloth); d.Surface(); }
             if (f.Hitlag > 0 && f.State == FState.Hitstun) x += (w.Frame % 2 == 0 ? 1 : -1) * Math.Min(9, f.LaunchSpeed / 45f);
-
-            if (f.State == FState.Attack)
-            {
-                var m = f.MoveDef;
-                if (m.ChargeFrame > 0 && f.Charge > 0 && f.StateFrame <= m.ChargeFrame + 1) { float c = f.Charge / 60f; d.Glow(x, y + h * 0.5f, h * (0.7f + c * 0.5f), Theme.Yellow.Fade(0.35f + 0.35f * c * (0.6f + 0.4f * (float)Math.Sin(_time * 40)))); }
-                DrawSwing(d, f, m, s);
-            }
             bool blink = f.Invuln > 0 && w.Frame / 3 % 2 == 0 && f.State != FState.Respawn;
             float flash = Math.Max(a.Flash * 0.85f, blink ? 0.45f : 0);
-            float sway = f.VX * f.Facing / 40f;
-            FighterArt.Draw(d, f.DefId, f.Palette, a.Pose, x, y, h, f.Facing, _time + f.Slot, flash, 1, sway);
-
-            if (f.State == FState.Shield || f.State == FState.ShieldStun)
-            {
-                float r = h * (0.32f + 0.32f * f.ShieldHp / Fighter.MaxShield);
-                d.Circle(x, y + h * 0.5f, r, color.Light(0.25f).Fade(f.State == FState.ShieldStun ? 0.7f : 0.42f));
-                d.Ring(x, y + h * 0.5f, r, Theme.Cloth.Fade(0.8f));
-            }
+            FighterArt.Draw(d, f.DefId, f.Palette, a.Pose, x, y, h, f.Facing, _time + f.Slot, flash, f.VX * f.Facing / 40f, a.Turn, 0, true);
             if (f.State == FState.ShieldBreak)
-                for (int i = 0; i < 3; i++) { float o = _time * 5 + i * 2.1f; d.Rect(x + (float)Math.Cos(o) * h * 0.25f, y + h * 1.12f + (float)Math.Sin(o) * h * 0.06f, 0.2f * s, 0.2f * s, Theme.Yellow, 45); }
+                for (int i = 0; i < 3; i++) { float o = _time * 5 + i * 2.1f; d.Surface(0.8f); d.Ball(new V3(x + (float)Math.Cos(o) * h * 0.25f, y + h * 1.12f, (float)Math.Sin(o) * h * 0.25f), 0.11f * s, Theme.Yellow); d.Surface(); }
+        }
+
+        private void DrawShield(DrawList d, World w, Fighter f)
+        {
+            if (f.State != FState.Shield && f.State != FState.ShieldStun) return;
+            Place(f, out float x, out float y, out float h);
+            float r = h * (0.32f + 0.32f * f.ShieldHp / Fighter.MaxShield);
+            var color = ColorOf(w, f);
+            d.Glow(x, y + h * 0.5f, r * 1.25f, color.Light(0.5f).Fade(0.35f));
+            d.Circle(x, y + h * 0.5f, r, color.Light(0.25f).Fade(f.State == FState.ShieldStun ? 0.66f : 0.38f));
+            d.Ring(x, y + h * 0.5f, r, Theme.Cloth.Fade(0.75f));
+            d.Glow(x - r * 0.38f, y + h * 0.5f + r * 0.45f, r * 0.34f, Theme.Cloth.Fade(0.85f));
         }
 
         // A tapered crescent that sweeps with the weapon.
@@ -171,24 +187,63 @@ namespace Ledgefall.Client
             }
         }
 
-        private void DrawProjectile(DrawList d, Projectile p)
+        /// <param name="behind">True for the pass of soft glows, false for the pass of solid shapes.</param>
+        private void DrawProjectile(DrawList d, Projectile p, bool behind)
         {
             var def = p.Def;
-            float s = _camera.Scale, x = _camera.SX(p.X / 1000f), y = _camera.SY(p.Y / 1000f), r = def.Radius / 1000f * s, dir = p.VX >= 0 ? 1 : -1;
-            float spin = _time * 500 * -dir;
+            float s = _camera.Scale, x = _camera.SX(p.X / 1000f), y = _camera.SY(p.Y / 1000f), r = def.Radius / 1000f * s, dir = p.VX >= 0 ? 1 : -1, t = _time;
+            if (behind)
+            {
+                string halo = def.Name;
+                var c = halo == "Spark" ? Col.Hex(0x4DE1FF) : halo == "Lantern Buoy" || halo == "Lamplight" ? Col.Hex(0xFFD98A) : halo == "Comet" ? Col.Hex(0x4DF0E0) : halo == "Warden Bolt" ? Col.Hex(0x9BFFD6) : halo == "Rocket Fist" ? Col.Hex(0xFF9B3D) : halo == "Glyph" ? Col.Hex(0x3CC6B8) : halo == "Beat" ? Theme.Yellow : new Col();
+                if (c.A > 0) d.Glow(x, y, r * 2.4f, c.Fade(0.6f));
+                return;
+            }
+            V3 at = new V3(x, y);
+            V3 Off(float ox, float oy, float oz = 0) => new V3(x + ox * r * dir, y + oy * r, oz * r);
+            float Sin(float a) => (float)Math.Sin(a);
+            float Cos(float a) => (float)Math.Cos(a);
+            void Egg(V3 c, float rx, float ry, float rz, Col col) => d.Ball(c, new V3(rx * r, 0), new V3(0, ry * r), new V3(0, 0, rz * r), col);
             switch (def.Name)
             {
-                case "Gust Bolt": for (int i = 0; i < 4; i++) d.Triangle(x - dir * i * r * 0.55f, y + (float)Math.Sin(_time * 20 + i) * r * 0.2f, r * (1.5f - i * 0.28f), r * 1.4f, i == 0 ? Theme.Cloth : Col.Hex(0xA8E6EF).Fade(0.85f - i * 0.17f), -90 * dir); break;
-                case "Boulder": d.Circle(x, y, r, Col.Hex(0x737985)); d.Rect(x, y, r * 1.55f, r * 1.55f, Col.Hex(0x8A8F98), spin * 0.4f); d.Rect(x, y, r * 0.6f, r * 0.6f, Col.Hex(0x37D3C4), 45 + spin * 0.4f); break;
-                case "Shockwave": for (int i = -1; i <= 1; i++) d.Triangle(x + i * r * 0.6f, y - r * 0.1f, r * 0.8f, r * (i == 0 ? 2f : 1.3f), i == 0 ? Col.Hex(0xD9C9A8) : Col.Hex(0x9A7B57), i * 12); break;
-                case "Spark": d.Glow(x, y, r * 2.6f, Col.Hex(0x4DE1FF, 0.7f)); d.Triangle(x, y, r * 1.1f, r * 2.6f, Theme.Yellow, -90 * dir); d.Rect(x, y, r, r, Theme.Cloth, spin); break;
-                case "Tide Orb": d.Circle(x, y, r, Col.Hex(0x59B7E8, 0.75f)); d.Ring(x, y, r, Theme.Cloth); d.Ellipse(x - r * 0.3f, y + r * 0.35f, r * 0.5f, r * 0.3f, Theme.Cloth.Fade(0.9f), 30); break;
-                case "Riptide": for (int i = 0; i < 4; i++) d.Circle(x - dir * i * r * 0.55f, y - r * 0.35f + (float)Math.Sin(_time * 14 + i) * r * 0.1f, r * (0.85f - i * 0.14f), i % 2 == 0 ? Col.Hex(0x3E9BD8) : Col.Hex(0x9BE0F5)); d.Triangle(x + dir * r * 0.4f, y + r * 0.4f, r, r * 1.1f, Theme.Cloth, -40 * dir); break;
-                case "Lantern Buoy": float bob = (float)Math.Sin(_time * 4) * r * 0.1f; d.Glow(x, y + bob, r * 2.2f, Col.Hex(0xFFD98A, 0.6f)); d.Triangle(x, y - r * 0.4f + bob, r * 1.5f, r * 1.2f, Theme.Red); d.Rect(x, y + r * 0.35f + bob, r * 0.6f, r * 0.8f, Col.Hex(0xFFE9B0)); d.Rect(x, y + r * 0.82f + bob, r * 0.85f, r * 0.2f, Theme.Ink); break;
-                case "Feather": d.Triangle(x, y, r * 1.1f, r * 3.2f, Theme.Cloth, -90 * dir + p.VY * 0.1f * dir); d.Triangle(x - dir * r * 0.6f, y, r * 0.8f, r * 1.8f, Col.Hex(0xF27B35), -90 * dir); break;
-                case "Chain Hook": for (int i = 1; i < 7; i++) d.Ring(x - dir * i * r * 0.8f, y, r * 0.42f, Col.Hex(0xC9D2DC)); d.Triangle(x + dir * r * 0.2f, y, r * 1.8f, r * 1.8f, Col.Hex(0xF9E04B), -90 * dir); break;
-                default: d.Glow(x, y, r * 1.9f, Col.Hex(0x9BFFD6, 0.7f)); d.Circle(x, y, r * 0.75f, Col.Hex(0x9BFFD6)); d.Circle(x, y, r * 0.45f, Theme.Cloth); break;
+                case "Gust Bolt": d.Surface(0.5f); for (int i = 0; i < 4; i++) d.Hoop(Off(-i * 0.5f, Sin(t * 20 + i) * 0.1f), new V3(0, r * (0.75f - i * 0.13f)), new V3(0, 0, r * (0.75f - i * 0.13f)), r * 0.12f, i % 2 == 0 ? Theme.Cloth : Col.Hex(0xA8E6EF)); d.Cone(Off(0.1f, 0), Off(1, 0), r * 0.45f, Theme.Cloth); break;
+                case "Boulder": case "Clod":
+                {
+                    bool big = def.Name == "Boulder";
+                    float a = -t * 7 * dir; var stone = big ? Col.Hex(0x8A8F98) : Col.Hex(0x8B5E3C);
+                    for (int i = 0; i < 2; i++) { float q = a + i * 0.8f; d.Block(at, new V3(Cos(q) * r * 0.68f, Sin(q) * r * 0.68f), new V3(-Sin(q) * r * 0.68f, Cos(q) * r * 0.68f), new V3(0, 0, r * 0.68f), i == 0 ? stone : stone.Dark(0.14f), r * 0.25f); }
+                    if (big) { d.Surface(0.8f); for (int i = 0; i < 3; i++) { float q = a + i * 2.1f; d.Ball(new V3(x + Cos(q) * r * 0.55f, y + Sin(q) * r * 0.55f, -r * 0.55f), r * 0.16f, Col.Hex(0x37D3C4)); } }
+                    else for (int i = 0; i < 3; i++) Egg(Off(-0.9f - i * 0.4f, Sin(t * 15 + i * 2) * 0.35f), 0.16f, 0.16f, 0.16f, stone.Light(0.1f));
+                    break;
+                }
+                case "Shockwave": for (int i = -2; i <= 2; i++) d.Cone(Off(i * 0.45f, -0.85f, i % 2 * 0.4f), Off(i * 0.5f, 0.2f + 0.9f / (1 + Math.Abs(i)) + Sin(t * 30 + i) * 0.1f, i % 2 * 0.4f), r * 0.36f, i % 2 == 0 ? Col.Hex(0xD9C9A8) : Col.Hex(0x9A7B57), 5); break;
+                case "Spark": d.Surface(1); d.Ball(at, r * 0.7f, Theme.Cloth); for (int i = 0; i < 5; i++) { float a = t * 25 + i * 1.256f; d.Cone(at, new V3(x + Cos(a) * r * 1.5f, y + Sin(a) * r * 1.5f, Sin(a * 2) * r * 0.6f), r * 0.3f, i % 2 == 0 ? Theme.Yellow : Col.Hex(0x4DE1FF)); } break;
+                case "Tide Orb": d.Surface(0.25f, 1.6f); d.Ball(at, r * (1 + 0.04f * Sin(t * 8)), Col.Hex(0x4FAEE3)); for (int i = 0; i < 2; i++) d.Hoop(at, new V3(Cos(t * 3 + i * 1.6f) * r * 1.1f, 0, Sin(t * 3 + i * 1.6f) * r * 1.1f), new V3(0, r * 1.1f), r * 0.07f, Theme.Cloth); break;
+                case "Riptide": d.Surface(0.2f, 1.3f); for (int i = 0; i < 5; i++) Egg(Off(-i * 0.5f, -0.35f + Sin(t * 14 + i) * 0.1f), 0.8f - i * 0.11f, 0.85f - i * 0.12f, 1.1f - i * 0.1f, i % 2 == 0 ? Col.Hex(0x3E9BD8) : Col.Hex(0x9BE0F5)); d.Cone(Off(0.1f, 0.3f), Off(1f, 0.55f), new V3(0, r * 0.35f), new V3(0, 0, r * 0.9f), Theme.Cloth); break;
+                case "Lantern Buoy": { float bob = Sin(t * 4) * 0.1f; d.Drum(Off(0, -0.85f + bob), Off(0, -0.1f + bob), r * 0.72f, r * 0.45f, Theme.Red); d.Hoop(Off(0, -0.6f + bob), new V3(r * 0.66f, 0), new V3(0, 0, r * 0.66f), r * 0.09f, Theme.Cloth); d.Surface(1); Egg(Off(0, 0.22f + bob), 0.34f, 0.4f, 0.34f, Col.Hex(0xFFE9B0)); d.Surface(); d.Cone(Off(0, 0.52f + bob), Off(0, 0.95f + bob), r * 0.5f, Theme.Ink); break; }
+                case "Feather": case "Ice Shard":
+                {
+                    bool ice = def.Name == "Ice Shard"; float a = (float)Math.Atan2(p.VY, Math.Abs(p.VX) + 1); var tip = Off(Cos(a) * 1.5f, Sin(a) * 1.5f); var tail = Off(-Cos(a) * 1.5f, -Sin(a) * 1.5f);
+                    if (ice) { d.Surface(0.35f, 1.6f); d.Cone(at, tip, r * 0.5f, Col.Hex(0xBFF3FF), 5); d.Cone(at, tail, r * 0.5f, Col.Hex(0x8ADCF5), 5); }
+                    else { d.Loft(tail, tip, new V3(-Sin(a) * dir, Cos(a)), new V3(0, 0, 1), r * 0.4f, r * 0.1f, r * 0.24f, r * 0.08f, r * 0.2f, r * 0.5f, Theme.Cloth); d.Tube(tail, tip, r * 0.09f, r * 0.05f, Col.Hex(0xF27B35)); }
+                    break;
+                }
+                case "Chain Hook": d.Surface(0, 1.3f); for (int i = 1; i < 8; i++) d.Hoop(Off(-i * 0.7f, 0), new V3(r * 0.42f, 0), i % 2 == 0 ? new V3(0, r * 0.28f) : new V3(0, 0, r * 0.28f), r * 0.11f, Col.Hex(0xC9D2DC)); d.Cone(Off(0, 0), Off(1.1f, 0), r * 0.5f, Col.Hex(0xF9E04B), 4); foreach (int side in new[] { -1, 1 }) d.Cone(Off(0.4f, side * 0.25f), Off(-0.4f, side * 0.95f), r * 0.22f, Col.Hex(0xF9E04B), 4); break;
+                case "Harpoon": { float a = (float)Math.Atan2(p.VY, Math.Abs(p.VX) + 1); d.Tube(Off(-Cos(a) * 3.4f, -Sin(a) * 3.4f), Off(Cos(a) * 0.5f, Sin(a) * 0.5f), r * 0.16f, r * 0.16f, Col.Hex(0x8A5A33)); d.Surface(0, 1.4f); d.Cone(Off(Cos(a) * 0.4f, Sin(a) * 0.4f), Off(Cos(a) * 1.9f, Sin(a) * 1.9f), r * 0.42f, Col.Hex(0xC9D6E0), 4); break; }
+                case "Swarm": for (int i = 0; i < 9; i++) { float a = t * (5 + i % 3) + i * 2.4f; var c = Off(Cos(a) * 0.8f, Sin(a * 1.3f) * 0.65f, Sin(a) * 0.8f); Egg(c, 0.21f, 0.16f, 0.16f, Col.Hex(0xFFC21A)); Egg(c, 0.07f, 0.17f, 0.17f, Theme.Ink); Egg(c + new V3(0, r * 0.18f), 0.08f, 0.03f, 0.24f, Theme.Cloth); } break;
+                case "Hive": { float a = -t * 9 * dir; for (int i = 0; i < 5; i++) { float q = (i - 2) * 0.36f, e = 0.95f - Math.Abs(i - 2) * 0.2f; d.Ball(new V3(x - Sin(a) * q * r, y + Cos(a) * q * r), new V3(Cos(a) * e * r, Sin(a) * e * r), new V3(-Sin(a) * 0.26f * r, Cos(a) * 0.26f * r), new V3(0, 0, e * r), i % 2 == 0 ? Col.Hex(0xE8A52E) : Col.Hex(0xC98420)); } d.Ball(new V3(x + Cos(a) * r * 0.2f, y + Sin(a) * r * 0.2f, -r * 0.85f), r * 0.24f, Theme.Ink); break; }
+                case "Comet": d.Surface(0.9f); d.Ball(at, r * 0.75f, Theme.Cloth); for (int i = 1; i < 7; i++) d.Ball(Off(-i * 0.55f, Sin(t * 22 - i) * 0.1f * i), r * (0.7f - i * 0.09f), Col.Hex(0x4DF0E0).Mix(Col.Hex(0x6C3FD1), i / 7f)); break;
+                case "Beat": d.Surface(0.8f); for (int i = 0; i < 3; i++) { float q = (0.5f + i * 0.3f) * (1 + 0.1f * Sin(t * 30)); d.Hoop(Off(-i * 0.45f, 0), new V3(0, r * q), new V3(0, 0, r * q), r * 0.1f, i == 0 ? Theme.Cloth : Theme.Yellow); } break;
+                case "Frost Spikes": d.Surface(0.3f, 1.6f); for (int i = -2; i <= 2; i++) d.Cone(Off(i * 0.42f, -0.8f, (i & 1) * 0.5f - 0.2f), Off(i * 0.6f + 0.2f, 0.35f + (i * 7 & 3) * 0.28f, (i & 1) * 0.5f - 0.2f), r * 0.32f, i % 2 == 0 ? Col.Hex(0xBFF3FF) : Col.Hex(0x7CCBEF), 5); break;
+                case "Ink Blot": d.Surface(0.05f, 1.6f); d.Ball(at, r * 0.8f, Col.Hex(0x22264F)); for (int i = 0; i < 5; i++) { float a = i * 1.256f + t * 6; d.Ball(Off(Cos(a) * 0.75f - 0.2f, Sin(a) * 0.75f, Sin(a * 2) * 0.4f), r * (0.3f - i * 0.03f), i % 2 == 0 ? Col.Hex(0x22264F) : Col.Hex(0x3CC6B8)); } break;
+                case "Glyph": { d.Surface(0.9f); float a = t * 2, e = Math.Min(1, (def.Life - p.Life) / 12f); foreach (float q in new[] { 0.95f, 0.6f }) d.Hoop(at, new V3(r * q * e, 0, 0), new V3(0, r * q * e * 0.94f, r * q * e * 0.34f), r * 0.06f, Col.Hex(0x3CC6B8)); for (int i = 0; i < 6; i++) { float b = a + i * 1.047f; d.Ball(new V3(x + Cos(b) * r * 0.95f * e, y + Sin(b) * r * 0.9f * e, Sin(b) * r * 0.32f * e), r * 0.13f, Theme.Cloth); } d.Cone(Off(0, -0.35f), Off(0, 0.42f), r * 0.2f, Col.Hex(0x3CC6B8), 4); break; }
+                case "Burr": d.Ball(at, r * 0.55f, Col.Hex(0x7B3F99)); for (int i = 0; i < 10; i++) { float a = i * 2.4f + t * 5, v = (i - 4.5f) / 5f, q = (float)Math.Sqrt(1 - v * v); d.Cone(at, new V3(x + Cos(a) * q * r * 1.15f, y + v * r * 1.15f, Sin(a) * q * r * 1.15f), r * 0.16f, i % 2 == 0 ? Col.Hex(0xB15BD1) : Col.Hex(0x3E7D4B)); } break;
+                case "Rocket Fist": d.Surface(0, 1.1f); Egg(Off(0.1f, 0), 0.85f, 0.72f, 0.72f, Col.Hex(0xD65A3A)); for (int i = -1; i <= 1; i++) Egg(Off(0.72f, i * 0.42f, -0.2f), 0.32f, 0.24f, 0.4f, Col.Hex(0xE37357)); d.Drum(Off(-0.55f, 0), Off(-1.1f, 0), r * 0.55f, r * 0.68f, Col.Hex(0xC9D2DC)); d.Surface(1); d.Cone(Off(-1.1f, 0), Off(-2.1f - 0.3f * Sin(t * 50), 0), r * 0.5f, Col.Hex(0xFF9B3D)); d.Cone(Off(-1.1f, 0), Off(-1.6f, 0), r * 0.3f, Col.Hex(0xFFF2A8)); break;
+                case "Loose Bolt": { float a = t * 14; d.Surface(0, 1.3f); V3 ax = new V3(Cos(a) * r, Sin(a) * r); d.Tube(at - ax * 0.9f, at + ax * 0.5f, r * 0.3f, r * 0.3f, Col.Hex(0xC9D2DC)); d.Drum(at + ax * 0.5f, at + ax, r * 0.66f, r * 0.66f, Col.Hex(0x9AA7B4)); break; }
+                case "Lamplight": d.Surface(1); d.Ball(at, r * (0.62f + 0.06f * Sin(t * 11)), Col.Hex(0xFFF0B8)); d.Surface(0.3f); foreach (int side in new[] { -1, 1 }) { float a = Sin(t * 22) * 0.7f; d.Ball(new V3(x - r * 0.1f, y + Sin(a + 0.5f) * r * 0.6f, side * Cos(a) * r * 0.7f), new V3(r * 0.5f, 0), new V3(0, Sin(a + 0.5f) * r * 0.6f, side * Cos(a) * r * 0.6f), new V3(0, r * 0.06f, r * 0.04f), Col.Hex(0xEDE3D0)); } break;
+                default: d.Surface(0.9f); d.Ball(at, r * 0.75f, Col.Hex(0x9BFFD6)); for (int i = 0; i < 3; i++) { float a = t * 9 + i * 2.1f; d.Ball(new V3(x + Cos(a) * r, y + Sin(a) * r * 0.5f, Sin(a) * r), r * 0.22f, Theme.Cloth); } break;
             }
+            d.Surface();
         }
 
         private void DrawTag(DrawList d, World w, Fighter f)

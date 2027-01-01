@@ -9,7 +9,7 @@ namespace Ledgefall.Client
         private struct Bit
         {
             public Shape Shape;
-            public float X, Y, VX, VY, Gravity, Size, Grow, Stretch, Rot, Spin;
+            public float X, Y, Z, VZ, VX, VY, Gravity, Size, Grow, Stretch, Rot, Spin;
             public int Age, Life;
             public Col Color;
         }
@@ -24,42 +24,50 @@ namespace Ledgefall.Client
             {
                 var b = _bits[i];
                 if (++b.Age >= b.Life) { _bits.RemoveAt(i); continue; }
-                b.X += b.VX; b.Y += b.VY; b.VX *= 0.93f; b.VY = b.VY * 0.93f - b.Gravity; b.Size += b.Grow; b.Rot += b.Spin;
+                b.X += b.VX; b.Y += b.VY; b.Z += b.VZ; b.VX *= 0.93f; b.VY = b.VY * 0.93f - b.Gravity; b.Size += b.Grow; b.Rot += b.Spin;
                 _bits[i] = b;
             }
         }
 
         public void Draw(DrawList d, Camera cam)
         {
+            // Solid pieces first so they share one mesh, then the soft light on top.
+            d.Surface(0.45f, 0.2f);
+            foreach (var b in _bits)
+            {
+                if (b.Shape == Shape.Ring || b.Shape == Shape.Glow || b.Color.A < 0.99f) continue;
+                float left = 1 - b.Age / (float)b.Life, s = b.Size * cam.Scale;
+                V3 at = cam.P(b.X, b.Y, b.Z);
+                float a = b.Rot * (float)Math.PI / 180, c = (float)Math.Cos(a), q = (float)Math.Sin(a);
+                if (b.Shape == Shape.Circle) d.Ball(at, s * left, b.Color);
+                else if (b.Shape == Shape.Triangle) { V3 up = new V3(-q, c) * (s * b.Stretch * 0.5f); d.Cone(at - up, at + up, s * left * 0.5f, b.Color); }
+                else d.Block(at, new V3(c, q) * (s * b.Stretch * 0.5f), new V3(-q, c) * (s * left * 0.5f), new V3(0, 0, s * left * 0.3f), b.Color, 2);
+            }
+            d.Surface();
             foreach (var b in _bits)
             {
                 float left = 1 - b.Age / (float)b.Life, x = cam.SX(b.X), y = cam.SY(b.Y), s = b.Size * cam.Scale;
-                switch (b.Shape)
-                {
-                    case Shape.Ring: d.Ring(x, y, s, b.Color.Fade(left)); break;
-                    case Shape.Glow: d.Glow(x, y, s, b.Color.Fade(left)); break;
-                    case Shape.Circle: d.Circle(x, y, s * left, b.Color); break;
-                    case Shape.Triangle: d.Triangle(x, y, s * left, s * b.Stretch, b.Color, b.Rot); break;
-                    default: d.Rect(x, y, s * b.Stretch, s * left, b.Color, b.Rot); break;
-                }
+                if (b.Shape == Shape.Ring) d.Ring(x, y, s, b.Color.Fade(left));
+                else if (b.Shape == Shape.Glow) d.Glow(x, y, s, b.Color.Fade(left));
+                else if (b.Color.A < 0.99f) d.Circle(x, y, s * left, b.Color);
             }
         }
 
         private void Add(Shape shape, float x, float y, float size, int life, Col c, float vx = 0, float vy = 0, float grow = 0, float gravity = 0, float stretch = 1, float rot = 0, float spin = 0)
         {
-            if (_bits.Count < 500) _bits.Add(new Bit { Shape = shape, X = x, Y = y, Size = size, Life = life, Color = c, VX = vx, VY = vy, Grow = grow, Gravity = gravity, Stretch = stretch, Rot = rot, Spin = spin });
+            if (_bits.Count < 500) _bits.Add(new Bit { Shape = shape, X = x, Y = y, VZ = vx == 0 && vy == 0 ? 0 : R(-0.05f, 0.05f), Size = size, Life = life, Color = c, VX = vx, VY = vy, Grow = grow, Gravity = gravity, Stretch = stretch, Rot = rot, Spin = spin });
         }
 
         /// <param name="power">0..1, how hard the hit is.</param>
         public void Hit(float x, float y, float power, float angle, Col color)
         {
             Add(Shape.Glow, x, y, 0.8f + power * 2f, 9, color.Light(0.5f).Fade(0.9f));
-            Add(Shape.Ring, x, y, 0.25f, 14, Theme.Cloth, grow: 0.07f + power * 0.13f);
+            Add(Shape.Ring, x, y, 0.25f, 14, Theme.Cloth, grow: 0.06f + power * 0.09f);
             int spikes = 5 + (int)(power * 6);
             for (int i = 0; i < spikes; i++)
             {
                 float a = angle + R(-70, 70), rad = a * (float)Math.PI / 180, v = 0.08f + power * 0.3f * R(0.5f, 1);
-                Add(Shape.Triangle, x + (float)Math.Cos(rad) * 0.3f, y + (float)Math.Sin(rad) * 0.3f, 0.22f + power * 0.2f, 11 + (int)(power * 8), i % 2 == 0 ? Theme.Cloth : color, (float)Math.Cos(rad) * v, (float)Math.Sin(rad) * v, stretch: 3, rot: a - 90);
+                Add(Shape.Triangle, x + (float)Math.Cos(rad) * 0.3f, y + (float)Math.Sin(rad) * 0.3f, 0.15f + power * 0.15f, 9 + (int)(power * 6), i % 2 == 0 ? Theme.Cloth : color, (float)Math.Cos(rad) * v, (float)Math.Sin(rad) * v, stretch: 3, rot: a - 90);
             }
             for (int i = 0; i < 4 + power * 10; i++) Add(Shape.Circle, x, y, R(0.05f, 0.13f), 22, color.Light(0.3f), R(-0.2f, 0.2f), R(-0.05f, 0.28f), gravity: 0.012f);
         }

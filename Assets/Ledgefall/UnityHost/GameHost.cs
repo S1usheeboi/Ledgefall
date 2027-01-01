@@ -57,7 +57,7 @@ namespace Ledgefall.UnityHost
 
             var canvas = new GameObject("Canvas").transform;
             canvas.SetParent(transform, false);
-            _renderer = new ShapeRenderer(canvas, Resources.Load<ArtPack>("ArtPack"));
+            _renderer = new ShapeRenderer(canvas);
             _devices = new DeviceReader();
             _audio = new AudioOut(gameObject);
             _app = new App(this);
@@ -77,6 +77,9 @@ namespace Ledgefall.UnityHost
             c.clearFlags = CameraClearFlags.SolidColor;
             c.backgroundColor = color;
             c.cullingMask = mask;
+            c.nearClipPlane = 0.1f;
+            c.farClipPlane = 120;
+            c.allowMSAA = true;
             c.depth = depth;
             return c;
         }
@@ -151,6 +154,7 @@ namespace Ledgefall.UnityHost
         public void ApplyGraphics(SaveData save)
         {
             QualitySettings.vSyncCount = save.VSync ? 1 : 0;
+            QualitySettings.antiAliasing = 4; // Flat shapes carry their own smooth edges; solids need this.
             Application.targetFrameRate = save.VSync ? -1 : 240;
             int w = _desktop.width, h = _desktop.height;
             var list = Resolutions;

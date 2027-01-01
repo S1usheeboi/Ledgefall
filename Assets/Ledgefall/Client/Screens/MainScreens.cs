@@ -13,6 +13,7 @@ namespace Ledgefall.Client
         public override void Enter()
         {
             Add("PLAY", () => App.Push(new PlayScreen()), "Fight, team up or practise.");
+            Add("FIGHTER HUB", () => App.Push(new HubScreen()), "Recruit new fighters with the points you win.").Value = () => App.Save.Points + " pts";
             Add("SETTINGS", () => App.Push(new SettingsScreen()), "Controls, sound, graphics and updates.");
             Add("CREDITS", () => App.Push(new CreditsScreen()), "");
             Add("QUIT", () => App.Platform.Quit(), "");
@@ -42,15 +43,21 @@ namespace Ledgefall.Client
             int who = (int)(t / 5) % Content.PlayableCount;
             var f = new Fighter(0) { DefId = who, State = FState.Ground, OnPlatform = 0 };
             var pose = t % 5 > 3.6f ? Taunt(f, t) : Pose.For(f, t, out _);
-            d.Rect(470, -440, 860, 200, Col.Hex(0x7A5443)); d.Rect(470, -350, 880, 44, Col.Hex(0x74B85A)); d.Rect(470, -332, 880, 9, Col.Hex(0x74B85A).Light(0.45f));
-            FighterArt.Draw(d, who, 0, pose, 440, -328, 250 + Content.Fighters[who].Height * 0.17f, -1, t);
+            d.View(470, 60);
+            d.Surface(0, 0.12f);
+            d.Block(new V3(470, -450, 40), 820, 210, 420, Col.Hex(0x7A5443), 18); d.Block(new V3(470, -350, 40), 850, 42, 450, Col.Hex(0x74B85A), 12);
+            for (int i = 0; i < 24; i++) d.Cone(new V3(63 + i * 35.4f, -364, -186), new V3(63 + i * 35.4f, -398 - i * 7 % 3 * 9, -184), new V3(19, 0), new V3(0, 0, 6), Col.Hex(0x74B85A).Dark(i % 2 * 0.06f));
+            d.Surface(); d.View();
+            d.Ellipse(450, -327, 300, 44, Theme.Ink.Fade(0.3f));
+            FighterArt.Draw(d, who, 0, pose, 440, -326, 250 + Content.Fighters[who].Height * 0.17f, -1, t);
             d.Rect(-560, 0, 860, 1120, Theme.Deep.Fade(0.94f));
             d.Rect(-124, 0, 12, 1120, Theme.Yellow);
             d.Text("LEDGEFALL", -864, 330, 132, Theme.Cloth, Align.Left);
-            for (int i = 0; i < Content.PlayableCount; i++) FighterArt.Flag(d, i, 0, -834 + i * 66, 222, 50);
+            for (int i = 0; i < Content.PlayableCount; i++) FighterArt.Flag(d, i, 0, -843 + i * 43, 222, 34);
             DrawList_(d);
-            d.Text(Content.Fighters[who].Name, 470, -408, 54, Theme.Cloth);
-            d.Text(Content.Fighters[who].Title, 470, -455, 28, Theme.Cloth, Align.Center, false);
+            d.Rect(470, -425, 620, 112, Theme.Ink.Fade(0.82f));
+            d.Text(Content.Fighters[who].Name, 470, -404, 54, Theme.Cloth);
+            d.Text(Content.Fighters[who].Title, 470, -452, 28, Theme.Cloth, Align.Center, false);
             Ui.Hint(d, Items[Index].Hint);
             Ui.Footer(d, App, App.Input.MenuPrompt("accept") + "  Select");
         }
