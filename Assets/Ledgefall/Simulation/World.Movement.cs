@@ -77,7 +77,7 @@ namespace Ledgefall.Simulation
             return true;
         }
 
-        private static bool FlickedDown(Fighter f, InputFrame i) => i.Y < -70 && f.Prev.Y >= -70;
+        private static bool FlickedDown(Fighter f, InputFrame i) => i.Y < -70 && f.Prev.Y >= -70 && -i.Y >= Math.Abs((int)i.X);
         private static bool FlickedSide(Fighter f, InputFrame i) => Math.Abs((int)i.X) > 70 && Math.Abs((int)f.Prev.X) <= 70;
 
         private void UpdateState(Fighter f, InputFrame input)
@@ -237,7 +237,7 @@ namespace Ledgefall.Simulation
                 return;
             }
 
-            bool crouch = input.Y < -50;
+            bool crouch = input.Y < -50 && -input.Y > Math.Abs((int)input.X); // A stick held slightly low still runs.
             int target = crouch || Math.Abs((int)input.X) <= 20 ? 0 : input.X * d.RunSpeed / 100;
             f.VX = SimMath.Approach(f.VX, target, target == 0 ? 12 : d.GroundAccel);
         }

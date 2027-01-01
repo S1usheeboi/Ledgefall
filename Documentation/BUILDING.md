@@ -15,7 +15,8 @@ A fork should change `DefaultRepository` in `BuildTools.cs`, or set `LEDGEFALL_R
 **Screenshots without Unity.** `dotnet run -c Release --project Tools/HeadlessTests -- --preview out && python3 Tools/render_preview.py out`
 
 ## Changing things
-- Moves, fighters, stages, challenges: `Assets/Ledgefall/Simulation/Content.cs`
+- Moves, fighters, stages, challenges: `Assets/Ledgefall/Simulation/Content.cs`, and `Recruits.cs` for the fighters sold in the Fighter Hub
 - Looks: `Client/Rendering/Skins.cs` and `FighterArt.cs`
-- Real artwork: create an Art Pack asset (Create > Ledgefall > Art Pack) at `Assets/Resources/ArtPack` and list sprites by part, such as `kestra/torso`
+- How solids are lit: `UnityHost/Resources/LedgefallSolid.shader`, with the same arithmetic in `DrawList.Light` for previews
+- Points and prices: `Client/Wallet.cs` and `Price` in `Simulation/Recruits.cs`
 - Recorded sound: `Assets/Resources/Audio/HitHeavy.wav` replaces the generated sound of that name; `MusicBattle.ogg` replaces music

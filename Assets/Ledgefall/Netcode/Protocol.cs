@@ -21,7 +21,7 @@ namespace Ledgefall.Netcode
     public static class Protocol
     {
         /// <summary>Raise when the wire format changes. Gameplay changes are caught by <see cref="Fingerprint"/>.</summary>
-        public const int Version = 1;
+        public const int Version = 2;
         public const int DefaultPort = 7777;
         public const int MaxMessage = 32 * 1024, MaxDatagram = 1200;
         public const ushort DatagramMagic = 0x4C46;

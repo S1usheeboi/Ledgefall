@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Ledgefall.Netcode;
 using Ledgefall.Simulation;
@@ -16,6 +17,7 @@ namespace Ledgefall.Client
         private Tutorial _tutorial;
         private int _endDelay, _tutorialDone;
         private bool _wantsReset;
+        private int _mySlot;
 
         public World World => _session.World;
         public MatchSetup Setup => _setup;
@@ -31,6 +33,7 @@ namespace Ledgefall.Client
             if (_net != null)
             {
                 _session = _net.Match;
+                _mySlot = _net.Room.YourSlot;
                 for (int i = 0; i < 4; i++) if (_net.Room.Members[i].Present) _view.Names[i] = _net.Room.Members[i].Name;
             }
             else
@@ -53,18 +56,18 @@ namespace Ledgefall.Client
                 var seat = _setup.Seats[i];
                 _inputs[i] = default;
                 if (seat == null) continue;
-                if (_setup.OnePlayer)
+                if (_setup.Players == 1)
                 {
                     _inputs[i] = App.AnyDeviceInput();
-                    foreach (var d in App.Input.Devices) if (App.Input.PausePressed(d.Id)) { Pause(i); return; }
+                    if (_setup.OnePlayer || World.Phase == Phase.Play)
+                        foreach (var d in App.Input.Devices) if (App.Input.PausePressed(d.Id)) { Pause(i); return; }
                     continue;
                 }
                 if (!App.Input.Connected(seat.Device))
                 {
-                    int free = Free();
-                    if (free < 0) { App.Push(new UnpluggedScreen(this, seat, i)); return; }
-                    // Exactly one spare device: the player most likely switched to it.
-                    seat.Device = free;
+                    // Never hand the seat to another device silently: Windows often lists controllers nobody is holding.
+                    App.Push(new UnpluggedScreen(this, seat, i));
+                    return;
                 }
                 _inputs[i] = App.Input.Game(seat.Device);
                 if (App.Input.PausePressed(seat.Device) && World.Phase == Phase.Play) { Pause(i); return; }
@@ -74,12 +77,6 @@ namespace Ledgefall.Client
             if (_tutorial != null) TickTutorial();
             _view.Update(World, _session.FreshEvents);
             if (World.Phase == Phase.Finished) End();
-        }
-
-        private int Free()
-        {
-            var spare = App.Input.Devices.Where(d => d.Kind == DeviceKind.Pad && !_setup.Seats.Any(s => s != null && s.Device == d.Id)).ToList();
-            return spare.Count == 1 ? spare[0].Id : -1;
         }
 
         private void TickOnline()
@@ -122,14 +119,18 @@ namespace Ledgefall.Client
                 App.Sound(Sfx.Finish);
             }
             if (++_endDelay < 110) return;
-            RecordProgress();
-            App.Replace(new ResultsScreen(World, _setup, _view.Names));
+            App.Replace(new ResultsScreen(World, _setup, _view.Names, RecordProgress()));
         }
 
-        private void RecordProgress()
+        /// <summary>Saves records and points. Returns the points earned.</summary>
+        private int RecordProgress()
         {
             var c = World.Config;
-            if (!c.IsCoop) return;
+            int mySlot = _net == null ? -1 : _mySlot;
+            bool alone = World.Fighters.Take(MatchConfig.PlayerSlots).Count(f => f.Active) == 1;
+            int earned = Wallet.Reward(World, mySlot, !App.Save.Cleared.Contains((alone ? "solo" : "coop") + c.Challenge));
+            Wallet.Add(App.Save, earned);
+            if (!c.IsCoop) { App.SaveNow(); return earned; }
             bool solo = World.Fighters.Take(MatchConfig.PlayerSlots).Count(f => f.Active) == 1;
             if (c.Mode == MatchMode.Survival)
             {
@@ -138,6 +139,7 @@ namespace Ledgefall.Client
             }
             else if (World.WinnerTeam == 0) App.Save.Cleared.Add((solo ? "solo" : "coop") + c.Challenge);
             App.SaveNow();
+            return earned;
         }
 
         private void Pause(int slot) { App.Sound(Sfx.Select); App.Push(new PauseScreen(this, slot)); }
@@ -227,12 +229,17 @@ namespace Ledgefall.Client
         private readonly MatchScreen _match;
         private readonly Seat _seat;
         private readonly int _slot;
+        private readonly HashSet<int> _known = new HashSet<int>();
         public UnpluggedScreen(MatchScreen match, Seat seat, int slot) { _match = match; _seat = seat; _slot = slot; }
         public override bool Overlay => true;
+        public override void Enter() { foreach (var d in App.Input.Devices) _known.Add(d.Id); }
 
         public override void Tick()
         {
             if (App.Input.Connected(_seat.Device)) { App.Pop(); return; }
+            // A wireless controller can come back under a new number. One that appears now is the missing one.
+            foreach (var d in App.Input.Devices)
+                if (d.Kind == DeviceKind.Pad && _known.Add(d.Id)) { _seat.Device = d.Id; App.Pop(); return; }
             foreach (var n in App.Input.Navs)
             {
                 bool used = _match.Setup.Seats.Any(s => s != null && s != _seat && s.Device == n.Device);
@@ -257,7 +264,10 @@ namespace Ledgefall.Client
         private readonly string[] _names;
         protected override float TopY => -245;
         protected override int VisibleRows => 3;
-        public ResultsScreen(World w, MatchSetup setup, string[] names) { _w = w; _setup = setup; _names = names; }
+        private readonly int _earned;
+        private int _ticks;
+        public ResultsScreen(World w, MatchSetup setup, string[] names, int earned = 0) { _w = w; _setup = setup; _names = names; _earned = earned; }
+        public override void Tick() { _ticks++; base.Tick(); }
 
         public override void Enter()
         {
@@ -308,6 +318,11 @@ namespace Ledgefall.Client
                 for (int c = 0; c < 3; c++) d.Text(v[c], 160 + c * 260, y, 32, Theme.Cloth, Align.Right);
             }
             DrawList_(d);
+            d.Rect(660, -330, 520, 150, Theme.Ink);
+            d.Rect(406, -330, 12, 150, _earned > 0 ? Theme.Yellow : Theme.Muted);
+            HubScreen.Coin(d, 470, -305, 28);
+            d.Text("+" + (int)(_earned * Math.Min(1f, _ticks / 50f)), 515, -303, 60, _earned > 0 ? Theme.Yellow : Theme.Muted, Align.Left);
+            d.Text(App.Save.Points + " points in total", 440, -372, 27, Theme.Muted, Align.Left, false);
             Ui.Footer(d, App, App.Input.MenuPrompt("accept") + "  Select");
         }
     }

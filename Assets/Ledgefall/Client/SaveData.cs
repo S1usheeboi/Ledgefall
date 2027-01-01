@@ -12,7 +12,7 @@ namespace Ledgefall.Client
     /// </summary>
     public sealed class SaveData
     {
-        public const int FormatVersion = 1;
+        public const int FormatVersion = 2;
 
         public string PlayerName = "Player", ServerAddress = "127.0.0.1", SkippedVersion = "";
         public int ServerPort = Netcode.Protocol.DefaultPort;
@@ -20,6 +20,9 @@ namespace Ledgefall.Client
         public bool Fullscreen = true, VSync = true, ScreenShake = true, CheckUpdates = true, ShowPerformance;
         public int ResolutionIndex = -1;
         public int BestWaveSolo, BestWaveCoop;
+        public int Points;
+        /// <summary>Ids of bought fighters. Kept even if this version does not know them.</summary>
+        public readonly HashSet<string> Owned = new HashSet<string>();
         public readonly HashSet<string> Cleared = new HashSet<string>();
         public readonly Bindings Bindings = new Bindings();
         private readonly Dictionary<string, string> _unknown = new Dictionary<string, string>();
@@ -33,6 +36,8 @@ namespace Ledgefall.Client
             W("volume.master", MasterVolume); W("volume.music", MusicVolume); W("volume.sfx", SfxVolume);
             W("fullscreen", Fullscreen); W("vsync", VSync); W("shake", ScreenShake); W("checkUpdates", CheckUpdates); W("performance", ShowPerformance); W("resolution", ResolutionIndex);
             W("best.solo", BestWaveSolo); W("best.coop", BestWaveCoop);
+            W("points", Points);
+            foreach (string o in Owned) W("owned." + o, 1);
             foreach (string c in Cleared) W("cleared." + c, 1);
             for (int k = 0; k < 3; k++)
                 for (int a = 0; a < (int)GameAction.Count; a++) W("bind." + (DeviceKind)k + "." + (GameAction)a, Bindings.Codes[k, a]);
@@ -43,6 +48,7 @@ namespace Ledgefall.Client
         public static SaveData Parse(string text)
         {
             var s = new SaveData();
+            int format = 1;
             foreach (string raw in (text ?? "").Split('\n'))
             {
                 int eq = raw.IndexOf('=');
@@ -52,7 +58,8 @@ namespace Ledgefall.Client
                 bool Bool(bool fallback) => bool.TryParse(v, out bool b) ? b : fallback;
                 switch (k)
                 {
-                    case "format": break;
+                    case "format": format = Int(1, 1, 9999); break;
+                    case "points": s.Points = Int(0, 0, Wallet.Most); break;
                     case "name": s.PlayerName = Netcode.Protocol.CleanName(v); break;
                     case "server": s.ServerAddress = v; break;
                     case "port": s.ServerPort = Int(s.ServerPort, 1, 65535); break;
@@ -69,6 +76,7 @@ namespace Ledgefall.Client
                     case "best.solo": s.BestWaveSolo = Int(0, 0, 9999); break;
                     case "best.coop": s.BestWaveCoop = Int(0, 0, 9999); break;
                     default:
+                        if (k.StartsWith("owned.")) { s.Owned.Add(k.Substring(6)); break; }
                         if (k.StartsWith("cleared.")) { s.Cleared.Add(k.Substring(8)); break; }
                         var parts = k.Split('.');
                         if (parts.Length == 3 && parts[0] == "bind" && Enum.TryParse(parts[1], out DeviceKind kind) && Enum.TryParse(parts[2], out GameAction action) && action < GameAction.Count && Enum.TryParse(v, out Code code) && code > Code.None && code < Code.Count)
@@ -77,6 +85,11 @@ namespace Ledgefall.Client
                         break;
                 }
             }
+            // Before format 2 the D-pad was the default way to move. Anyone still on that default gets the stick.
+            var pad = s.Bindings;
+            bool dpad = pad.Get(DeviceKind.Pad, GameAction.Up) == Code.PadUp && pad.Get(DeviceKind.Pad, GameAction.Down) == Code.PadDown && pad.Get(DeviceKind.Pad, GameAction.Left) == Code.PadLeft && pad.Get(DeviceKind.Pad, GameAction.Right) == Code.PadRight;
+            if (format < 2 && dpad)
+                for (int i = 0; i < 4; i++) pad.Codes[(int)DeviceKind.Pad, i] = Code.StickUp + i;
             return s;
         }
 

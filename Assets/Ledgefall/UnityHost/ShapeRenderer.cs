@@ -1,28 +1,45 @@
 using System.Collections.Generic;
 using Ledgefall.Client;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Ledgefall.UnityHost
 {
-    /// <summary>Draws a DrawList with pooled SpriteRenderers and TextMeshes. 100 virtual pixels = 1 Unity unit.</summary>
+    /// <summary>Draws a DrawList with pooled sprites, text and lit meshes. 100 virtual pixels = 1 Unity unit.
+    /// Each mesh gets its own slice of depth in front of everything drawn before it, so the list's order always holds
+    /// while the solids inside one mesh hide each other properly.</summary>
     public sealed class ShapeRenderer
     {
         private const float Px = 0.01f;
         private readonly Transform _root;
-        private readonly Sprite[] _shapes = new Sprite[6];
+        private readonly Sprite[] _shapes = new Sprite[(int)Shape.Mesh];
         private readonly List<SpriteRenderer> _sprites = new List<SpriteRenderer>();
         private readonly List<TextMesh> _texts = new List<TextMesh>();
         private readonly List<MeshRenderer> _textRenderers = new List<MeshRenderer>();
-        private readonly Dictionary<string, ArtPack.Part> _art;
+        private readonly List<Mesh> _meshes = new List<Mesh>();
+        private readonly List<MeshRenderer> _meshRenderers = new List<MeshRenderer>();
+        private readonly Material _solid;
+        private int _shownMeshes;
+        private const float NearZ = -5, FarZ = 85; // Flat shapes sit at NearZ, solids behind them.
+        private const MeshUpdateFlags Quick = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontResetBoneBounds | MeshUpdateFlags.DontNotifyMeshUsers;
+        private static readonly VertexAttributeDescriptor[] Layout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2)
+        };
         private readonly Font _font;
         private int _shownSprites, _shownTexts;
         private float _pixels = 1;
         private static readonly int[] GlyphSizes = { 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 200, 256 };
 
-        public ShapeRenderer(Transform root, ArtPack art)
+        public ShapeRenderer(Transform root)
         {
             _root = root;
-            _art = art != null ? art.Index() : new Dictionary<string, ArtPack.Part>();
+            var shader = Resources.Load<Shader>("LedgefallSolid");
+            if (shader == null || !shader.isSupported) { Debug.LogError("The solid shader is missing; using flat colours."); shader = Shader.Find("Sprites/Default"); }
+            _solid = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             const int n = 256;
             _shapes[(int)Shape.Rect] = Make(4, (x, y) => 1);
@@ -51,18 +68,23 @@ namespace Ledgefall.UnityHost
         public void Draw(DrawList list, float pixels)
         {
             _pixels = pixels;
-            int sprites = 0, texts = 0;
+            int sprites = 0, texts = 0, meshes = 0, total = 0;
             var commands = list.Commands;
+            for (int i = 0; i < commands.Count; i++) if (commands[i].Shape == Shape.Mesh) total++;
             for (int i = 0; i < commands.Count; i++)
             {
                 var c = commands[i];
                 if (c.Color.A <= 0.003f) continue;
-                if (c.Shape == Shape.Text) DrawText(c, texts++, i); else DrawShape(c, sprites++, i);
+                if (c.Shape == Shape.Text) DrawText(c, texts++, i);
+                else if (c.Shape == Shape.Mesh) { DrawMesh(list, c, meshes, total, i); meshes++; }
+                else DrawShape(c, sprites++, i);
             }
             for (int i = sprites; i < _shownSprites; i++) _sprites[i].enabled = false;
             for (int i = texts; i < _shownTexts; i++) _textRenderers[i].enabled = false;
             _shownSprites = sprites;
             _shownTexts = texts;
+            for (int i = meshes; i < _shownMeshes; i++) _meshRenderers[i].enabled = false;
+            _shownMeshes = meshes;
         }
 
         private void DrawShape(in DrawCmd c, int index, int order)
@@ -75,27 +97,50 @@ namespace Ledgefall.UnityHost
             }
             var r = _sprites[index];
             float w = c.W * Px, h = c.H * Px;
-            if (c.Key != null && _art.Count > 0 && _art.TryGetValue(c.Key, out var part))
-            {
-                r.sprite = part.sprite;
-                var size = part.sprite.bounds.size;
-                float scale = part.scale <= 0 ? 1 : part.scale;
-                w *= scale / size.x;
-                h *= scale / size.y;
-                r.color = new Color(1, 1, 1, c.Color.A);
-            }
-            else
-            {
-                r.sprite = _shapes[(int)c.Shape];
-                r.color = new Color(c.Color.R, c.Color.G, c.Color.B, c.Color.A);
-            }
+            r.sprite = _shapes[(int)c.Shape];
+            r.color = new Color(c.Color.R, c.Color.G, c.Color.B, c.Color.A);
             r.sortingOrder = order;
             r.enabled = true;
             var t = r.transform;
-            t.localPosition = new Vector3(c.X * Px, c.Y * Px, 0);
+            t.localPosition = new Vector3(c.X * Px, c.Y * Px, NearZ);
             t.localRotation = Quaternion.Euler(0, 0, c.Rotation);
             t.localScale = new Vector3(w, h, 1);
         }
+
+        private void DrawMesh(DrawList list, in DrawCmd c, int index, int total, int order)
+        {
+            if (index == _meshes.Count)
+            {
+                var go = new GameObject("Solids");
+                go.transform.SetParent(_root, false);
+                var made = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32, bounds = new Bounds(Vector3.zero, new Vector3(100000, 100000, 1000)) };
+                made.MarkDynamic();
+                go.AddComponent<MeshFilter>().sharedMesh = made;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = _solid;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                _meshes.Add(made);
+                _meshRenderers.Add(mr);
+            }
+            var mesh = _meshes[index];
+            // Buffers only grow, which avoids reallocating them every frame.
+            if (mesh.vertexCount < c.VertCount) mesh.SetVertexBufferParams(Mathf.NextPowerOfTwo(c.VertCount), Layout);
+            mesh.SetVertexBufferData(list.Verts, c.VertStart, 0, c.VertCount, 0, Quick);
+            if (!_room.TryGetValue(index, out int room) || room < c.IndexCount) { _room[index] = Mathf.NextPowerOfTwo(c.IndexCount); mesh.SetIndexBufferParams(_room[index], IndexFormat.UInt32); }
+            mesh.SetIndexBufferData(list.Indices, c.IndexStart, 0, c.IndexCount, Quick);
+            mesh.subMeshCount = 1;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, c.IndexCount), Quick);
+            float slice = (FarZ - NearZ - 2) / Mathf.Max(1, total);
+            var r = _meshRenderers[index];
+            r.sortingOrder = order;
+            r.enabled = true;
+            r.transform.localPosition = new Vector3(0, 0, FarZ - (index + 1) * slice);
+            r.transform.localScale = new Vector3(Px, Px, slice * 0.98f);
+        }
+        private readonly Dictionary<int, int> _room = new Dictionary<int, int>();
 
         private void DrawText(in DrawCmd c, int index, int order)
         {
@@ -122,7 +167,7 @@ namespace Ledgefall.UnityHost
             t.anchor = c.Align == Align.Left ? TextAnchor.MiddleLeft : c.Align == Align.Right ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter;
             t.color = new Color(c.Color.R, c.Color.G, c.Color.B, c.Color.A);
             if (t.text != c.Text) t.text = c.Text;
-            t.transform.localPosition = new Vector3(c.X * Px, c.Y * Px, 0);
+            t.transform.localPosition = new Vector3(c.X * Px, c.Y * Px, NearZ);
             _textRenderers[index].sortingOrder = order;
             _textRenderers[index].enabled = true;
         }

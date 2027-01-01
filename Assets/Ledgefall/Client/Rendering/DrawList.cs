@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Ledgefall.Client
 {
-    public enum Shape { Rect, Circle, Ring, Triangle, Glow, Fade, Text }
+    public enum Shape { Rect, Circle, Ring, Triangle, Glow, Fade, Mesh, Text }
     public enum Align { Left, Center, Right }
 
     public struct Col
@@ -25,38 +25,38 @@ namespace Ledgefall.Client
         public string Text;
         public Align Align;
         public bool Bold;
-        /// <summary>Names the body part, such as "kestra/torso". An art pack can replace that part with a sprite.</summary>
-        public string Key;
+        /// <summary>For meshes: the part of <see cref="DrawList.Verts"/> and <see cref="DrawList.Indices"/> to draw. Indices count from VertStart.</summary>
+        public int VertStart, VertCount, IndexStart, IndexCount;
     }
 
     /// <summary>
     /// Everything on screen, in back-to-front order. Coordinates are a virtual 1920x1080 screen with the origin in
-    /// the centre and Y up. The engine only has to draw these seven shapes, so the whole look of the game lives in
+    /// the centre and Y up. The engine only has to draw these flat shapes and lit meshes, so the whole look of the game lives in
     /// plain C# and can be rendered in tests.
     /// </summary>
-    public sealed class DrawList
+    public sealed partial class DrawList
     {
         public const float Width = 1920, Height = 1080;
         public readonly List<DrawCmd> Commands = new List<DrawCmd>(1024);
-        public void Clear() => Commands.Clear();
+        public void Clear() { Commands.Clear(); VertCount = IndexCount = _count = 0; View(); Surface(); Detail = 1; Clip(); }
 
-        private void Add(Shape s, float x, float y, float w, float h, float rot, Col c, string key = null) =>
-            Commands.Add(new DrawCmd { Shape = s, X = x, Y = y, W = w, H = h, Rotation = rot, Color = c, Key = key });
+        private void Add(Shape s, float x, float y, float w, float h, float rot, Col c) =>
+            Commands.Add(new DrawCmd { Shape = s, X = x, Y = y, W = w, H = h, Rotation = rot, Color = c });
 
-        public void Rect(float x, float y, float w, float h, Col c, float rot = 0, string key = null) => Add(Shape.Rect, x, y, w, h, rot, c, key);
-        public void Circle(float x, float y, float r, Col c, string key = null) => Add(Shape.Circle, x, y, r * 2, r * 2, 0, c, key);
+        public void Rect(float x, float y, float w, float h, Col c, float rot = 0) => Add(Shape.Rect, x, y, w, h, rot, c);
+        public void Circle(float x, float y, float r, Col c) => Add(Shape.Circle, x, y, r * 2, r * 2, 0, c);
         public void Ellipse(float x, float y, float w, float h, Col c, float rot = 0) => Add(Shape.Circle, x, y, w, h, rot, c);
         public void Ring(float x, float y, float r, Col c) => Add(Shape.Ring, x, y, r * 2, r * 2, 0, c);
         /// <summary>Isosceles triangle, pointing up before rotation, centred on its bounding box.</summary>
-        public void Triangle(float x, float y, float w, float h, Col c, float rot = 0, string key = null) => Add(Shape.Triangle, x, y, w, h, rot, c, key);
+        public void Triangle(float x, float y, float w, float h, Col c, float rot = 0) => Add(Shape.Triangle, x, y, w, h, rot, c);
         public void Glow(float x, float y, float r, Col c) => Add(Shape.Glow, x, y, r * 2, r * 2, 0, c);
         /// <summary>Solid at the bottom, clear at the top. Rotate by 180 for the reverse.</summary>
         public void Fade(float x, float y, float w, float h, Col c, float rot = 0) => Add(Shape.Fade, x, y, w, h, rot, c);
 
-        public void Capsule(float x1, float y1, float x2, float y2, float r, Col c, string key = null)
+        public void Capsule(float x1, float y1, float x2, float y2, float r, Col c)
         {
             float dx = x2 - x1, dy = y2 - y1, len = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (len > 0.5f) Rect((x1 + x2) / 2, (y1 + y2) / 2, len, r * 2, c, (float)(Math.Atan2(dy, dx) * 180 / Math.PI), key);
+            if (len > 0.5f) Rect((x1 + x2) / 2, (y1 + y2) / 2, len, r * 2, c, (float)(Math.Atan2(dy, dx) * 180 / Math.PI));
             Circle(x1, y1, r, c);
             Circle(x2, y2, r, c);
         }

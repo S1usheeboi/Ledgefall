@@ -103,11 +103,12 @@ namespace Ledgefall.Client
                 if (seat == null) continue;
                 if (seat.Ready) { if ((n.Accept || n.Start) && _s.Problem() == null) { Go(); return; } continue; }
                 if (n.X != 0) seat.Fighter = (seat.Fighter + n.X + Content.PlayableCount) % Content.PlayableCount;
-                if (n.Y != 0) seat.Fighter = (seat.Fighter + 3) % Content.PlayableCount;
+                if (n.Y != 0) seat.Fighter = (seat.Fighter + Columns) % Content.PlayableCount;
                 if (n.X != 0 || n.Y != 0) { App.Sound(Sfx.Move); if (Taken(seat)) FixPalette(seat, 1); }
                 if (n.PrevTab) FixPalette(seat, -1);
                 if (n.NextTab || n.Alt) FixPalette(seat, 1);
                 if (n.Alt2 && _s.Teams) seat.Team = (seat.Team + 1) % 4;
+                if ((n.Accept || n.Start) && !Wallet.Owns(App.Save, seat.Fighter)) { Locked(seat.Fighter); continue; }
                 if (n.Accept || n.Start)
                 {
                     seat.Ready = true;
@@ -123,7 +124,7 @@ namespace Ledgefall.Client
                 for (int i = 0; i < Content.PlayableCount && mine != null; i++)
                 {
                     Card(i, out float x, out float y);
-                    if (Math.Abs(App.Pointer.X - x) < 190 && Math.Abs(App.Pointer.Y - y) < 135) { mine.Fighter = i; if (Taken(mine)) FixPalette(mine, 1); mine.Ready = true; App.Sound(Sfx.Select); if (_s.OnePlayer) { Go(); return; } }
+                    if (Math.Abs(App.Pointer.X - x) < 112 && Math.Abs(App.Pointer.Y - y) < 135) { if (!Wallet.Owns(App.Save, i)) { mine.Ready = false; mine.Fighter = i; Locked(i); return; } mine.Fighter = i; if (Taken(mine)) FixPalette(mine, 1); mine.Ready = true; App.Sound(Sfx.Select); if (_s.OnePlayer) { Go(); return; } }
                 }
             }
         }
@@ -135,7 +136,14 @@ namespace Ledgefall.Client
             else App.Push(new StageScreen(_s));
         }
 
-        private static void Card(int i, out float x, out float y) { x = -400 + i % 3 * 400; y = 210 - i / 3 * 285; }
+        private void Locked(int i)
+        {
+            App.Sound(Sfx.Back);
+            App.Toast(Content.Fighters[i].Name + " costs " + Content.Fighters[i].Price + " points in the Fighter Hub. You have " + App.Save.Points + ".");
+        }
+
+        private const int Columns = 8;
+        private static void Card(int i, out float x, out float y) { x = -822 + i % Columns * 235; y = 302 - i / Columns * 284; }
 
         public override void Draw(DrawList d)
         {
@@ -146,27 +154,32 @@ namespace Ledgefall.Client
                 Card(i, out float x, out float y);
                 var skin = Skin.For(i);
                 var def = Content.Fighters[i];
-                d.Rect(x, y, 380, 270, skin.Colors(0)[0].Dark(0.45f));
-                d.Rect(x, y - 111, 380, 48, Theme.Ink);
+                bool own = Wallet.Owns(App.Save, i);
+                d.Rect(x, y, 222, 270, skin.Colors(0)[0].Dark(own ? 0.5f : 0.78f));
+                if (own) d.Fade(x, y - 20, 222, 230, skin.Colors(0)[0].Dark(0.1f).Fade(0.55f));
                 var f = new Fighter(i) { DefId = i, OnPlatform = 0 };
-                FighterArt.Draw(d, i, 0, Pose.For(f, App.Time, out _), x + 20, y - 85, def.Height * 0.1f, 1, App.Time);
-                FighterArt.Flag(d, i, 0, x - 145, y + 90, 54);
-                d.Text(def.Name, x - 172, y - 110, 32, Theme.Cloth, Align.Left);
+                d.Clip(x, y, 222, 270);
+                FighterArt.Draw(d, i, 0, Pose.For(f, App.Time, out _), x, y - 84, 66 + def.Height * 0.066f, 1, App.Time, dim: own ? 0 : 0.72f);
+                d.Clip();
+                d.Rect(x, y - 112, 222, 46, Theme.Ink);
+                FighterArt.Flag(d, i, 0, x - 88, y - 112, 28, own ? 1 : 0.4f);
+                d.Text(def.Name, x - 66, y - 111, 29, own ? Theme.Cloth : Theme.Muted, Align.Left);
+                if (!own) { HubScreen.Coin(d, x + 42, y + 110, 12); d.Text(def.Price.ToString(), x + 60, y + 111, 27, Theme.Yellow, Align.Left); }
                 int n = 0;
                 for (int s = 0; s < 4; s++)
                 {
                     if (_s.Seats[s] == null || _s.Seats[s].Fighter != i) continue;
                     var c = Theme.Players[s];
-                    foreach (float side in new[] { -1f, 1f }) { d.Rect(x + side * (194 + n * 9), y, 8, 280 + n * 18, c); d.Rect(x, y + side * (139 + n * 9), 396 + n * 18, 8, c); }
-                    d.Rect(x + 160 - n * 62, y + 112, 56, 38, c);
-                    d.Text("P" + (s + 1), x + 160 - n * 62, y + 112, 26, s == 2 ? Theme.Ink : Theme.Cloth);
+                    foreach (float side in new[] { -1f, 1f }) { d.Rect(x + side * (111 - n * 6), y, 7, 270 - n * 12, c); d.Rect(x, y + side * (135 - n * 6), 229 - n * 12, 7, c); }
+                    d.Rect(x - 84 + n * 46, y + 112, 42, 32, c);
+                    d.Text("P" + (s + 1), x - 84 + n * 46, y + 112, 23, s == 2 ? Theme.Ink : Theme.Cloth);
                     n++;
                 }
             }
             int seats = _s.OnePlayer ? 1 : 4;
             for (int s = 0; s < seats; s++) DrawSeat(d, s, _s.OnePlayer ? 0 : -697 + s * 465);
             string problem = _s.Problem();
-            if (problem == null) { d.Rect(0, 30, 1960, 86, Theme.Yellow); d.Text("READY?  PRESS " + App.Input.MenuPrompt("accept").ToUpperInvariant() + " AGAIN", 0, 30, 46, Theme.Ink); }
+            if (problem == null) { d.Rect(0, -198, 1960, 72, Theme.Yellow); d.Text("READY?  PRESS " + App.Input.MenuPrompt("accept").ToUpperInvariant() + " AGAIN", 0, -198, 42, Theme.Ink); }
             Ui.Footer(d, App, App.Input.MenuPrompt("accept") + "  Join / pick", App.Input.MenuPrompt("tabs") + "  Colour", _s.Teams ? App.Input.MenuPrompt("alt2") + "  Team" : "", App.Input.MenuPrompt("back") + "  Back");
         }
 
@@ -175,8 +188,8 @@ namespace Ledgefall.Client
             var seat = _s.Seats[i];
             float w = _s.OnePlayer ? 1500 : 440;
             var c = Theme.Players[i];
-            d.Rect(x, -350, w, 210, seat == null ? Theme.Panel.Fade(0.5f) : Theme.Panel);
-            d.Rect(x, -249, w, 10, seat == null ? c.Fade(0.4f) : _s.Teams ? Theme.Team(seat.Team) : c);
+            d.Rect(x, -358, w, 200, seat == null ? Theme.Panel.Fade(0.5f) : Theme.Panel);
+            d.Rect(x, -254, w, 10, seat == null ? c.Fade(0.4f) : _s.Teams ? Theme.Team(seat.Team) : c);
             if (seat == null)
             {
                 bool cpu = _s.Kind != SetupKind.Tutorial && !_s.Rules.IsCoop && i >= 4 - _s.Cpus && i >= _s.Players;
@@ -186,7 +199,7 @@ namespace Ledgefall.Client
             var def = Content.Fighters[seat.Fighter];
             float left = x - w / 2 + 22;
             var f = new Fighter(i) { DefId = seat.Fighter, OnPlatform = 0, State = seat.Ready ? FState.Shield : FState.Ground };
-            FighterArt.Draw(d, seat.Fighter, seat.Palette, Pose.For(f, App.Time, out _), x + w / 2 - 82, -447, def.Height * 0.082f, -1, App.Time);
+            FighterArt.Draw(d, seat.Fighter, seat.Palette, Pose.For(f, App.Time, out _), x + w / 2 - 78, -446, 60 + def.Height * 0.05f, -1, App.Time);
             d.Text(def.Name, left, -292, 42, Theme.Cloth, Align.Left);
             d.Text(def.Title, left, -334, 23, Theme.Muted, Align.Left, false);
             if (_s.OnePlayer) d.Text(def.Blurb, left, -380, 26, Theme.Cloth, Align.Left, false);

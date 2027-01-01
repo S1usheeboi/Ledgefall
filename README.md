@@ -1,9 +1,10 @@
 # Ledgefall
 
-A free 2D platform fighter for Windows. Launch rivals off the stage alone, on the couch or online. Working title.
+A free 2.5D platform fighter for Windows: 3D looks, 2D fighting. Launch rivals off the stage alone, on the couch or online. Working title.
 
-- **Fight:** six original fighters, four stages, stock and timed matches, up to four players on one PC.
+- **Fight:** sixteen original fighters, four stages, stock and timed matches, up to four players on one PC.
 - **Team up:** co-op survival, team battles and six challenges, locally or online.
+- **Recruit:** win points and spend them on ten more fighters in the Fighter Hub. No real money, ever.
 - **Practise:** training room with hitbox view, and a tutorial for every fighter.
 - **Play your way:** Xbox, PlayStation and generic controllers, or two people on one keyboard. Everything can be remapped.
 

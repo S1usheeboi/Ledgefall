@@ -112,6 +112,8 @@ namespace Ledgefall.Simulation
         public int Gravity = 17, FallSpeed = 200, FastFall = 290, JumpSpeed = 330, DoubleJumpSpeed = 320, AirJumps = 1;
         public int HalfWidth = 380, Height = 1800;
         public bool Playable = true;
+        /// <summary>Points in the Fighter Hub. 0 means everyone has this fighter from the start.</summary>
+        public int Price;
         public MoveDef[] Moves = new MoveDef[(int)MoveSlot.Count];
 
         public MoveDef this[MoveSlot slot]

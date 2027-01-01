@@ -62,7 +62,9 @@ namespace Ledgefall.Simulation
             int level = f.CpuLevel;
             int dx = t.X - f.X, dy = t.Y - f.Y, dist = Math.Abs(dx), dir = dx >= 0 ? 1 : -1;
             int think = 3 + (9 - level) * 3;
-            int reach = f.Def.HalfWidth + t.Def.HalfWidth + 900;
+            // Swing only from where this fighter's quickest attack can connect; long and short arms differ.
+            var poke = f.Def[MoveSlot.Jab].Hitboxes[0];
+            int reach = poke.X + poke.Radius + t.Def.HalfWidth * 6 / 10;
 
             bool threatened = t.State == FState.Attack && t.StateFrame <= t.MoveDef.LastActive && dist < 2600 && Math.Abs(dy) < 2200;
             if (threatened && f.Grounded && Random(12) < level)
@@ -112,7 +114,7 @@ namespace Ledgefall.Simulation
 
             // Shoot from range, if this fighter's neutral special is a projectile.
             var special = f.Def[MoveSlot.NeutralSpecial];
-            if (f.Grounded && special.ProjectileId >= 0 && dist > 3500 && Math.Abs(dy) < 1500 && vulnerable && Random(20) < level)
+            if (f.Grounded && special.ProjectileId >= 0 && dist > 3500 && dist < ShotRange(special) && Math.Abs(dy) < 1500 && vulnerable && Random(45) < level)
             {
                 if (dir == f.Facing) Plan(f, think + 10, 0, 0, Buttons.Special);
                 else Plan(f, 3, dir * 40, 0);
@@ -127,6 +129,14 @@ namespace Ledgefall.Simulation
             if (dy < -1500 && f.Grounded && !Stage.Platforms[f.OnPlatform].Solid) { Plan(f, 3, 0, f.Prev.Y < -70 ? 0 : -100); return; }
             if (f.Grounded && OverGap(f.X + dir * 1500) && Math.Abs(t.X) < Math.Abs(f.X + dir * 1500) + 8000) { Plan(f, 14, dir * 100, 0, Buttons.Jump); return; }
             Plan(f, f.Grounded ? 4 : 6, dir * 100, 0, f.Grounded && Random(30) < 2 ? Buttons.Jump : Buttons.None);
+        }
+
+        /// <summary>How far a projectile gets before it fades or falls to the height it was thrown from.</summary>
+        private static int ShotRange(MoveDef m)
+        {
+            var p = Content.Projectiles[m.ProjectileId];
+            int life = p.Gravity > 0 ? Math.Min(p.Life, 2 * p.SpeedY / p.Gravity + 14) : p.Life;
+            return p.SpawnX + p.SpeedX * life + p.Radius;
         }
 
         private Fighter NearestEnemy(Fighter f)

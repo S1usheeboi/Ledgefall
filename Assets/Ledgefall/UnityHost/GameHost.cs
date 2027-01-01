@@ -57,7 +57,7 @@ namespace Ledgefall.UnityHost
 
             var canvas = new GameObject("Canvas").transform;
             canvas.SetParent(transform, false);
-            _renderer = new ShapeRenderer(canvas, Resources.Load<ArtPack>("ArtPack"));
+            _renderer = new ShapeRenderer(canvas);
             _devices = new DeviceReader();
             _audio = new AudioOut(gameObject);
             _app = new App(this);
@@ -77,6 +77,9 @@ namespace Ledgefall.UnityHost
             c.clearFlags = CameraClearFlags.SolidColor;
             c.backgroundColor = color;
             c.cullingMask = mask;
+            c.nearClipPlane = 0.1f;
+            c.farClipPlane = 120;
+            c.allowMSAA = true;
             c.depth = depth;
             return c;
         }
@@ -96,8 +99,12 @@ namespace Ledgefall.UnityHost
                 _app.Typed = _devices.TakeTyped();
                 _app.Tick(_devices.Commit());
             }
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
             _app.Draw(_list);
+            long built = System.Diagnostics.Stopwatch.GetTimestamp();
             _renderer.Draw(_list, _camera.pixelHeight / DrawList.Height);
+            _buildTicks += built - began;
+            _sendTicks += System.Diagnostics.Stopwatch.GetTimestamp() - built;
             _audio.Update();
         }
 
@@ -151,6 +158,7 @@ namespace Ledgefall.UnityHost
         public void ApplyGraphics(SaveData save)
         {
             QualitySettings.vSyncCount = save.VSync ? 1 : 0;
+            QualitySettings.antiAliasing = 4; // Flat shapes carry their own smooth edges; solids need this.
             Application.targetFrameRate = save.VSync ? -1 : 240;
             int w = _desktop.width, h = _desktop.height;
             var list = Resolutions;
@@ -213,6 +221,9 @@ namespace Ledgefall.UnityHost
         public string Performance { get; private set; } = "";
         private int _perfFrames;
         private float _perfTime, _perfWorst;
+        private long _buildTicks, _sendTicks;
+
+        private double Each(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / _perfFrames;
 
         private void MeasurePerformance()
         {
@@ -220,7 +231,8 @@ namespace Ledgefall.UnityHost
             _perfTime += Time.unscaledDeltaTime;
             _perfWorst = Mathf.Max(_perfWorst, Time.unscaledDeltaTime);
             if (_perfTime < 1) return;
-            Performance = $"{Mathf.RoundToInt(_perfFrames / _perfTime)} fps   slowest {_perfWorst * 1000:0.0} ms   scripts {GC.GetTotalMemory(false) / 1048576} MB   total {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB";
+            Performance = $"{Mathf.RoundToInt(_perfFrames / _perfTime)} fps   slowest {_perfWorst * 1000:0.0} ms   build {Each(_buildTicks):0.0} + {Each(_sendTicks):0.0} ms   corners {_list.VertCount / 1000}k   memory {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB";
+            _buildTicks = _sendTicks = 0;
             _perfFrames = 0;
             _perfTime = _perfWorst = 0;
         }

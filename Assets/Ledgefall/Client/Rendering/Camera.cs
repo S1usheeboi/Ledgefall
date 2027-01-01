@@ -42,6 +42,8 @@ namespace Ledgefall.Client
         private static float Clamp(float v, float a, float b) => v < a ? a : v > b ? b : v;
         public float SX(float worldX) => (worldX - X) * Scale + ShakeX;
         public float SY(float worldY) => (worldY - Y) * Scale + ShakeY;
+        /// <summary>A point in the world, with depth, ready for solid shapes.</summary>
+        public V3 P(float worldX, float worldY, float worldZ = 0) => new V3(SX(worldX), SY(worldY), worldZ * Scale);
         /// <summary>Screen position of a background layer. depth 0 moves with the stage, 1 stays put.</summary>
         public float PX(float x, float depth) => x - X * Scale * (1 - depth) * 0.5f + ShakeX * (1 - depth);
         public float PY(float y, float depth) => y - (Y - 3) * Scale * (1 - depth) * 0.5f + ShakeY * (1 - depth);

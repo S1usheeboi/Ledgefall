@@ -24,6 +24,13 @@ def render(path, scale=1.0):
     dr = ImageDraw.Draw(img)
     tx = lambda x, y: ((x + W / 2) * k, (H / 2 - y) * k)
     for line in open(path, encoding="utf-8"):
+        if line.startswith("Mesh\t"):
+            x0, y0, w, h, name = line.rstrip("\n").split("\t")[1:]
+            raw = os.path.join(os.path.dirname(path), name); size = (int(w), int(h))
+            if size[0]:
+                m = Image.frombytes("RGBA", size, open(raw, "rb").read()); img.paste(m, (int(x0), int(y0)), m); dr = ImageDraw.Draw(img)
+                os.remove(raw)
+            continue
         shape, x, y, w, h, rot, r, g, b, a, align, bold, text = line.rstrip("\n").split("\t", 12)
         x, y, w, h, rot, r, g, b, a = map(float, (x, y, w, h, rot, r, g, b, a))
         if a <= 0.003: continue
