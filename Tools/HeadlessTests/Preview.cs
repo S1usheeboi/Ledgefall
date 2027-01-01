@@ -119,6 +119,7 @@ internal static class Preview
                 }
                 d.Text(Content.Fighters[i].Name, -945, y - 22, 22, Theme.Cloth, Align.Left);
             }
+            d.Build();
             Dump(d, "3" + page + "-poses");
         }
     }

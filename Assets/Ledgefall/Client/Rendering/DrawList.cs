@@ -38,7 +38,7 @@ namespace Ledgefall.Client
     {
         public const float Width = 1920, Height = 1080;
         public readonly List<DrawCmd> Commands = new List<DrawCmd>(1024);
-        public void Clear() { Commands.Clear(); VertCount = IndexCount = 0; View(); Surface(); Detail = 1; Clip(); }
+        public void Clear() { Commands.Clear(); VertCount = IndexCount = _count = 0; View(); Surface(); Detail = 1; Clip(); }
 
         private void Add(Shape s, float x, float y, float w, float h, float rot, Col c) =>
             Commands.Add(new DrawCmd { Shape = s, X = x, Y = y, W = w, H = h, Rotation = rot, Color = c });

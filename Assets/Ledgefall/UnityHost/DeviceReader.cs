@@ -84,8 +84,7 @@ namespace Ledgefall.UnityHost
                 var s = State(100 + stick.deviceId, DeviceKind.Pad, "Controller " + ++number);
                 var v = stick.stick.ReadUnprocessedValue();
                 s.LX = v.x; s.LY = v.y;
-                var hat = stick.hatswitch;
-                if (hat != null) { Take(s, Code.PadUp, hat.up); Take(s, Code.PadDown, hat.down); Take(s, Code.PadLeft, hat.left); Take(s, Code.PadRight, hat.right); }
+                if (stick.hatswitch is DpadControl hat) { Take(s, Code.PadUp, hat.up); Take(s, Code.PadDown, hat.down); Take(s, Code.PadLeft, hat.left); Take(s, Code.PadRight, hat.right); }
                 var order = new[] { Code.PadSouth, Code.PadEast, Code.PadWest, Code.PadNorth, Code.PadL1, Code.PadR1, Code.PadL2, Code.PadR2, Code.PadSelect, Code.PadStart };
                 int n = 0;
                 foreach (var control in stick.allControls)

@@ -56,7 +56,7 @@ namespace UnityEngine.Rendering
     public enum ShadowCastingMode { Off } public enum LightProbeUsage { Off } public enum ReflectionProbeUsage { Off }
 }
 namespace UnityEngine.Profiling { public static class Profiler { public static long GetTotalAllocatedMemoryLong() => 0; } }
-namespace UnityEngine.InputSystem.Controls { public class ButtonControl : InputControl<float> { public bool isPressed, wasPressedThisFrame; } public class KeyControl : ButtonControl { } public class DpadControl : InputControl<UnityEngine.Vector2> { public ButtonControl up, down, left, right; } public class StickControl : InputControl<UnityEngine.Vector2> { } }
+namespace UnityEngine.InputSystem.Controls { public class ButtonControl : InputControl<float> { public bool isPressed, wasPressedThisFrame; } public class KeyControl : ButtonControl { } public class Vector2Control : InputControl<UnityEngine.Vector2> { } public class DpadControl : Vector2Control { public ButtonControl up, down, left, right; } public class StickControl : Vector2Control { } }
 namespace UnityEngine.InputSystem
 {
     using Controls;
@@ -68,7 +68,7 @@ namespace UnityEngine.InputSystem
     public class Keyboard : InputDevice { public static Keyboard current; public event Action<char> onTextInput; public KeyControl this[Key k] => null; }
     public class Mouse : InputDevice { public static Mouse current; public ButtonControl leftButton, rightButton, middleButton; public InputControl<UnityEngine.Vector2> position; }
     public class Gamepad : InputDevice { public static List<Gamepad> all; public ButtonControl buttonSouth, buttonEast, buttonWest, buttonNorth, leftShoulder, rightShoulder, leftTrigger, rightTrigger, leftStickButton, rightStickButton, startButton, selectButton; public DpadControl dpad; public StickControl leftStick, rightStick; }
-    public class Joystick : InputDevice { public static List<Joystick> all; public StickControl stick; public DpadControl hatswitch; }
+    public class Joystick : InputDevice { public static List<Joystick> all; public StickControl stick; public Vector2Control hatswitch; }
 }
 namespace UnityEditor
 {

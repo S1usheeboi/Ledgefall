@@ -377,6 +377,7 @@ namespace Ledgefall.Tests
                     d.Clear();
                     var f = new Fighter(0) { DefId = i, State = state, StateFrame = 9, OnPlatform = 0 };
                     FighterArt.Draw(d, i, i % 4, Pose.For(f, 3.3f, out _), 50, -80, 300, i % 2 == 0 ? 1 : -1, 3.3f, 0.2f, 2);
+                    d.Build();
                     Check(d, Content.Fighters[i].Id + " " + state);
                 }
         }

@@ -1,7 +1,7 @@
 {
- "source": "ff37fb8efd188a94",
- "version": "0.1.2",
- "date": "2026-12-31",
+ "source": "a9b864c6383c75ed",
+ "version": "0.2.0",
+ "date": "2027-01-01",
  "checks": {
   "unity_build": {
    "status": "PASSED",
@@ -9,11 +9,11 @@
   },
   "update_handover": {
    "status": "PASSED",
-   "detail": "Real programs on Windows, 20 s, files verified, player's own file kept, backup kept"
+   "detail": "Real programs on Windows, 19 s, files verified, player's own file kept, backup kept"
   },
   "built_game_match": {
    "status": "PASSED",
-   "detail": "Installed copy, keyboard against CPU, start to result; 165 fps, slowest frame 6 ms, about 240 MB measured on the previous build of this version"
+   "detail": "Full match, keyboard against CPU, start to result, 157-165 fps, slowest frame 6-17 ms, about 265 MB. Played one build earlier in this version; the final build differs only in Bram's fist size and the width of the performance bar, and was started and checked"
   }
  }
 }

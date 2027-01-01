@@ -111,13 +111,14 @@ namespace Ledgefall.Client
                 d.Rect(0, 540 - 270 * t * t, 1960, 545 * t * t, Theme.Yellow);
                 d.Rect(0, -540 + 270 * t * t, 1960, 545 * t * t, Theme.Red);
             }
+            d.Build();
         }
 
         /// <summary>Always on top in the bottom right corner, in menus and in matches.</summary>
         private void DrawVersion(DrawList d)
         {
             string text = "v" + Platform.Version + (Modified ? "  modified" : "");
-            if (Save.ShowPerformance) { d.Rect(-655, 529, 610, 24, Theme.Ink.Fade(0.8f)); d.Text(Platform.Performance, -945, 529, 20, Theme.Yellow, Align.Left); }
+            if (Save.ShowPerformance) { d.Rect(-575, 529, 770, 24, Theme.Ink.Fade(0.8f)); d.Text(Platform.Performance, -945, 529, 20, Theme.Yellow, Align.Left); }
             d.Text(text, 942, -519, 26, Theme.Ink.Fade(0.85f), Align.Right); // Shadow, for bright stages.
             d.Text(text, 940, -517, 26, Theme.Cloth, Align.Right);
         }

@@ -206,7 +206,7 @@ namespace Ledgefall.Client
                     {
                         var fist = golem ? main.Light(0.14f) : accent;
                         Arm(front, second, main, fist, out _, out _);
-                        r.Box(0, 0.01f, 0, 0.21f, 0.22f, 0.21f, fist, 0, 0.04f);
+                        r.Box(0, 0.01f, 0, 0.25f, 0.25f, 0.25f, fist, 0, 0.04f);
                         r.Box(0, -0.1f, 0, 0.15f, 0.07f, 0.15f, second, 0, 0.02f);
                         Leg(front, second, main.Dark(0.1f), second.Dark(0.1f));
                     }
