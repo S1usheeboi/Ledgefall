@@ -11,6 +11,7 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 - **Controllers:** the left stick is now the default for moving and always beats the D-pad, which still works. Old settings move over by themselves.
 - Fixed a controller losing its fighter after a short wireless dropout, when Windows lists controllers nobody is holding, or when the window loses focus for a moment.
 - Fixed running stopping when the stick was held slightly downward.
+- CPU fighters only shoot when the shot can reach, and swing from their own range.
 - Fighters cast a shadow where they will land.
 - Online play needs version 0.2.0 on both sides.
 - Removed Art Packs, which only worked with the old flat drawings.

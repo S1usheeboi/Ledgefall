@@ -24,7 +24,7 @@
 | QA-003 | LOW | Interface | Fixed, retested | Performance display covered the footer; tall fighters covered their name on the title screen |
 | SEC-017 | INFORMATIONAL | Fighter Hub | Accepted | Points and unlocks are in the local save and can be edited; they give no advantage over others, have no money value and are not ranked |
 | QA-004 | HIGH | Input | Fixed, retested | A controller could stop moving its fighter after a dropout, a focus change, or beside a ghost device |
-| QA-002 | LOW | Balance | Open, documented | Tuned at CPU level 7; win rates spread further at other levels |
+| QA-002 | LOW | Balance | Open, documented | Win rates in CPU matches: 39-60% at level 9, 27-74% at level 4 |
 
 ## Details
 **SEC-001.** *Found by* `AttackTests.OneFloodingClientCannotStarveOthers`, which never finished. *Reproduce:* log in, then send pings without pause; the server's read loop never ended, so nobody else was served. *Impact:* anyone could take a server offline with one connection. *Fix:* bounded reads per loop, 300 messages a second, then disconnect.

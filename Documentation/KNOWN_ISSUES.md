@@ -8,7 +8,7 @@
 - Frame rate on low-end PCs.
 
 ## Known limits
-- Fighter balance is tuned from AI matches at level 7. At other CPU levels the spread is wider, mostly because simple opponents handle long reach badly. Human play will change this.
+- Fighter balance is tuned from CPU matches: 39-60% win rate at CPU level 9, 33-63% at level 7, 27-74% at level 4, where simple opponents handle long-range shots badly. Human play will change this.
 - Points and recruited fighters are stored on this PC only.
 - Menus are in English only, and text entry accepts basic Latin letters.
 - There is no friends list. Invites are room codes.
