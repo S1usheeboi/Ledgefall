@@ -519,6 +519,47 @@ namespace Ledgefall.Tests
             }
         }
 
+        [Test] public void AMacIsSentToTheReleasePage()
+        {
+            using (var lab = new Lab("1.1.0"))
+            {
+                lab.Service.SelfInstall = false;
+                lab.Service.CheckAsync().Wait();
+                Assert.AreEqual(UpdateState.Available, lab.Service.State);
+                Assert.IsFalse(lab.Service.CanInstall, "a Mac must never be offered the Windows program");
+                Assert.AreEqual("https://github.com/me/game/releases/latest", lab.Service.PageUrl);
+            }
+        }
+
+        [Test] public void AMacDownloadBesideTheWindowsOneIsIgnoredByWindows()
+        {
+            string win = UpdateService.AssetPrefix + "v2.0.0.zip", mac = UpdateService.MacAssetPrefix + "v2.0.0.zip", one = new string('a', 64), two = new string('b', 64);
+            Assert.AreEqual(one, UpdateInstaller.FindHash(one + "  " + win + "\n" + two + "  " + mac + "\n", win));
+            Assert.AreEqual(two, UpdateInstaller.FindHash(one + "  " + win + "\n" + two + "  " + mac + "\n", mac));
+        }
+
+        [Test] public void TheMacZipMarksProgramsAsPrograms()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "ledgefall-mac-" + Guid.NewGuid().ToString("N")), app = Path.Combine(root, "Ledgefall.app"), zip = Path.Combine(root, "m.zip");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(app, "Contents/MacOS"));
+                File.WriteAllBytes(Path.Combine(app, "Contents/MacOS/Ledgefall"), new byte[] { 0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 2 });
+                File.WriteAllText(Path.Combine(app, "Contents/Info.plist"), "<plist/>");
+                MacPackage.Zip(app, zip);
+                using (var z = ZipFile.OpenRead(zip))
+                {
+                    Assert.AreEqual(2, z.Entries.Count);
+                    Assert.AreEqual(0x81ED, z.GetEntry("Ledgefall.app/Contents/MacOS/Ledgefall").ExternalAttributes >> 16 & 0xFFFF);
+                    Assert.AreEqual(0x81A4, z.GetEntry("Ledgefall.app/Contents/Info.plist").ExternalAttributes >> 16 & 0xFFFF);
+                }
+                var raw = File.ReadAllBytes(zip);
+                int at = (int)BitConverter.ToUInt32(raw, raw.Length - 6);
+                Assert.AreEqual((byte)3, raw[at + 5], "must say it was made on Unix, or macOS ignores the marks");
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         [Test] public void DamagedDownloadIsRejected()
         {
             using (var lab = new Lab("1.1.0", damage: true))

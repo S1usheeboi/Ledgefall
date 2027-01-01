@@ -41,7 +41,7 @@ namespace UnityEngine
     public static class Screen { public static int width, height; public static Resolution currentResolution; public static Resolution[] resolutions; public static void SetResolution(int w, int h, FullScreenMode m) { } }
     public static class QualitySettings { public static int vSyncCount, antiAliasing; }
     public static class GUIUtility { public static string systemCopyBuffer; }
-    public static class Application { public static bool runInBackground, isFocused, isBatchMode, isEditor; public static string version, persistentDataPath, dataPath; public static int targetFrameRate; public static void Quit() { } public static void OpenURL(string s) { } }
+    public enum RuntimePlatform { WindowsPlayer, WindowsEditor, OSXPlayer } public static class Application { public static RuntimePlatform platform; public static bool runInBackground, isFocused, isBatchMode, isEditor; public static string version, persistentDataPath, dataPath; public static int targetFrameRate; public static void Quit() { } public static void OpenURL(string s) { } }
     public static class Debug { public static void Log(object o) { } public static void LogError(object o) { } public static void LogWarning(object o) { } public static void LogException(Exception e) { } }
     public static class JsonUtility { public static string ToJson(object o) => null; public static T FromJson<T>(string s) => default; }
     public enum RuntimeInitializeLoadType { AfterSceneLoad }
@@ -78,8 +78,8 @@ namespace UnityEditor
     public static class AssetDatabase { public static UnityEngine.Object[] LoadAllAssetsAtPath(string p) => null; public static void SaveAssets() { } public static void Refresh() { } }
     public class SerializedObject { public SerializedObject(UnityEngine.Object o) { } public SerializedProperty FindProperty(string s) => null; public bool ApplyModifiedPropertiesWithoutUndo() => true; } public class SerializedProperty { public int intValue; }
     public class EditorBuildSettingsScene { public string path; public EditorBuildSettingsScene(string p, bool e) { } } public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes; }
-    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildOptions options; } public enum BuildTarget { StandaloneWindows64 } public enum BuildOptions { None }
-    public static class BuildPipeline { public static Build.Reporting.BuildReport BuildPlayer(BuildPlayerOptions o) => null; }
+    public struct BuildPlayerOptions { public string[] scenes; public string locationPathName; public BuildTarget target; public BuildOptions options; } public enum BuildTarget { StandaloneWindows64, StandaloneOSX } public enum BuildTargetGroup { Standalone } public static class EditorUserBuildSettings { public static void SetPlatformSettings(string a, string b, string c, string d) { } } public enum BuildOptions { None }
+    public static class BuildPipeline { public static bool IsBuildTargetSupported(BuildTargetGroup g, BuildTarget t) => true; public static Build.Reporting.BuildReport BuildPlayer(BuildPlayerOptions o) => null; }
 }
 namespace UnityEditor.Build.Reporting { public class BuildReport { public BuildSummary summary; } public struct BuildSummary { public BuildResult result; public int totalErrors; } public enum BuildResult { Succeeded } }
 namespace UnityEditor.SceneManagement { public enum NewSceneSetup { EmptyScene } public enum NewSceneMode { Single, Additive } public static class EditorSceneManager { public static UnityEngine.SceneManagement.Scene GetActiveScene() => default; public static UnityEngine.SceneManagement.Scene NewScene(NewSceneSetup s, NewSceneMode m) => default; public static bool SaveScene(UnityEngine.SceneManagement.Scene s, string p) => true; public static bool CloseScene(UnityEngine.SceneManagement.Scene s, bool b) => true; } }

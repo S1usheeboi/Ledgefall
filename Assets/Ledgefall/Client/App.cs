@@ -27,6 +27,8 @@ namespace Ledgefall.Client
         string LanAddress { get; }
         /// <summary>Folder of the installed game, or null when running in the editor.</summary>
         string InstallFolder { get; }
+        /// <summary>True where the updater can replace the installed game. Only Windows, for now.</summary>
+        bool CanSelfUpdate { get; }
         /// <summary>Frame rate and memory, for the optional performance display.</summary>
         string Performance { get; }
         void InstallUpdate(UpdateService update);
@@ -64,7 +66,7 @@ namespace Ledgefall.Client
             _savePath = Path.Combine(platform.UserFolder, "save.txt");
             Save = SaveData.Load(_savePath);
             Input = new InputHub(Save.Bindings);
-            Updates = new UpdateService(platform.Repository, platform.Version, Path.Combine(platform.UserFolder, "updates"));
+            Updates = new UpdateService(platform.Repository, platform.Version, Path.Combine(platform.UserFolder, "updates")) { SelfInstall = platform.CanSelfUpdate };
             platform.ApplyGraphics(Save);
             Push(new TitleScreen());
             if (Save.CheckUpdates) _ = Updates.CheckAsync();

@@ -1,6 +1,7 @@
 # Known issues and untested areas
 
 ## Not yet tested
+- The Mac version on a real Mac. It is built on Windows and its package and signature are checked automatically, but nobody has played it yet.
 - Physical controllers. The mapping and every dropout case are tested with simulated devices only.
 - Online play over the real internet. Tests use real sockets on one machine with added delay and loss.
 - Updating from one public release to the next. The hand-over itself is tested between real programs.

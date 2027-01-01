@@ -13,6 +13,7 @@ Versions follow [semantic versioning](https://semver.org). Add changes under Unr
 - Fixed running stopping when the stick was held slightly downward.
 - CPU fighters only shoot when the shot can reach, and swing from their own range.
 - Fighters cast a shadow where they will land.
+- **Mac download:** every release now has one, for Apple silicon and Intel Macs. Windows and Mac players can play together. On a Mac the game announces new versions and opens the download page.
 - Online play needs version 0.2.0 on both sides.
 - Removed Art Packs, which only worked with the old flat drawings.
 

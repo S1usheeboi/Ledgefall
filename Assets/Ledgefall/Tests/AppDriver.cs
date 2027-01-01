@@ -27,6 +27,7 @@ namespace Ledgefall.Tests
         public bool Hosting { get; private set; }
         public string LanAddress => "192.168.1.20";
         public string InstallFolder { get; set; }
+        public bool CanSelfUpdate => true;
         public string Performance => "60 fps";
         public void InstallUpdate(UpdateService update) { }
         public void Dispose() { if (Directory.Exists(UserFolder)) Directory.Delete(UserFolder, true); }
