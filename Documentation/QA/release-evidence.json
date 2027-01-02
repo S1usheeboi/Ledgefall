@@ -1,19 +1,19 @@
 {
- "source": "a9b864c6383c75ed",
+ "source": "38badcb4665d697f",
  "version": "0.2.0",
  "date": "2027-01-01",
  "checks": {
   "unity_build": {
    "status": "PASSED",
-   "detail": "Unity 6000.7.1f1, Windows 64-bit, no errors"
+   "detail": "Unity 6000.7.1f1, Windows 64-bit, no errors; started and reached the title screen"
+  },
+  "mac_build": {
+   "status": "PASSED",
+   "detail": "Unity 6000.7.1f1 on Windows, Apple silicon and Intel, no errors; not yet started on a real Mac"
   },
   "update_handover": {
    "status": "PASSED",
-   "detail": "Real programs on Windows, 19 s, files verified, player's own file kept, backup kept"
-  },
-  "built_game_match": {
-   "status": "PASSED",
-   "detail": "Full match, keyboard against CPU, start to result, 157-165 fps, slowest frame 6-17 ms, about 265 MB. Played one build earlier in this version; the final build differs only in Bram's fist size and the width of the performance bar, and was started and checked"
+   "detail": "Real programs on Windows, 21 s, files verified, player's own file kept, backup kept"
   }
  }
 }

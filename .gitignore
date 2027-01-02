@@ -29,3 +29,4 @@ Thumbs.db
 .env
 /Assets/Resources/BuildInfo.txt
 /Assets/Resources/BuildInfo.txt.meta
+__pycache__/
