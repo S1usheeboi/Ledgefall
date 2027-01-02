@@ -120,7 +120,7 @@ def check_findings():
 def check_evidence():
     """Checks that only Unity on a real PC can do, recorded with the source hash they were made against."""
     now, e = source_hash(), json.loads(EVIDENCE.read_text()) if EVIDENCE.exists() else {}
-    for key, name in (("unity_build", "Windows build in Unity"), ("update_handover", "Update hand-over between real programs"), ("built_game_match", "Built game plays a match")):
+    for key, name in (("unity_build", "Windows build in Unity"), ("mac_build", "Mac build in Unity"), ("update_handover", "Update hand-over between real programs"), ("built_game_match", "Built game plays a match")):
         r = e.get("checks", {}).get(key)
         if not r: add("BLOCKED", name, "not recorded")
         elif e.get("source") != now: add("BLOCKED", name, f"recorded for source {e.get('source')}, but this is {now}: repeat it")
@@ -157,6 +157,20 @@ def check_package(folder):
         add("PASSED", "Signed release package", f"{name}, {len(zipped) // 1048576} MB, {len(listed)} files, signature valid")
     except (OSError, KeyError, ValueError, AttributeError) as e: add("FAILED", "Signed release package", str(e))
 
+def check_mac(folder):
+    """Every release carries a Mac download next to the Windows one, listed in the same signed checksums."""
+    if not folder: return add("BLOCKED", "Mac download", "none given")
+    import mac_app
+    folder, version = pathlib.Path(folder), (ROOT / "VERSION").read_text().strip()
+    name = f"Ledgefall-macOS-v{version}.zip"
+    try:
+        zipped = (folder / name).read_bytes()
+        if f"{hashlib.sha256(zipped).hexdigest()}  {name}" not in (folder / "SHA256SUMS.txt").read_bytes().decode().splitlines(): raise ValueError("checksum does not match the zip")
+        count = mac_app.check(folder / name, version)
+        add("PASSED", "Mac download", f"{name}, {len(zipped) // 1048576} MB, {count} files, Apple silicon and Intel, code signature intact")
+    except (OSError, KeyError, ValueError, AttributeError, IndexError) as e: add("FAILED", "Mac download", str(e) or type(e).__name__)
+    except Exception as e: add("FAILED", "Mac download", f"{type(e).__name__}: {e}")
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base"); ap.add_argument("--full", action="store_true"); ap.add_argument("--release", action="store_true")
@@ -176,7 +190,7 @@ def main():
         build("Security analyzers", "Tools/Core", "--no-incremental", "-p:EnableNETAnalyzers=true", "-p:AnalysisLevel=latest", "-p:AnalysisModeSecurity=All", "-p:NoWarn=CA5394")  # CA5394: only cosmetic randomness uses Random.
         build("Unity scripts type-check", "Tools/UnityStubs")
         build("Server builds", "Server")
-    if a.release: check_evidence(); check_package(a.package)
+    if a.release: check_evidence(); check_package(a.package); check_mac(a.package)
     failed, blocked = [r for r in results if r[0] == "FAILED"], [r for r in results if r[0] == "BLOCKED"]
     what = "RELEASE" if a.release else "UPDATE"
     decision = f"REJECTED: DO NOT PUBLISH" if failed else "BLOCKED: ADDITIONAL TESTING REQUIRED" if blocked else f"{what} APPROVED"

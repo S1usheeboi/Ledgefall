@@ -169,7 +169,7 @@ namespace Ledgefall.Client
             var u = App.Updates;
             Items.Add(new MenuItem
             {
-                Label = "UPDATE", Hint = "Your settings and records are kept.",
+                Label = u.SelfInstall ? "UPDATE" : "GET THE NEW VERSION", Hint = u.SelfInstall ? "Your settings and records are kept." : "Opens the download page. Replace the old app with the new one; your settings and records are kept.",
                 Value = () => u.State == UpdateState.Downloading ? (int)(u.Progress * 100) + "%" : u.State == UpdateState.Ready ? "Restart now" : "",
                 Act = () =>
                 {

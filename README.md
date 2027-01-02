@@ -1,6 +1,6 @@
 # Ledgefall
 
-A free 2.5D platform fighter for Windows: 3D looks, 2D fighting. Launch rivals off the stage alone, on the couch or online. Working title.
+A free 2.5D platform fighter for Windows and Mac: 3D looks, 2D fighting. Launch rivals off the stage alone, on the couch or online. Working title.
 
 - **Fight:** sixteen original fighters, four stages, stock and timed matches, up to four players on one PC.
 - **Team up:** co-op survival, team battles and six challenges, locally or online.
@@ -10,6 +10,8 @@ A free 2.5D platform fighter for Windows: 3D looks, 2D fighting. Launch rivals o
 
 ## Play
 Download the newest `Ledgefall-Windows-x64` zip from Releases, unzip it anywhere you can write to, and run `Ledgefall.exe`. The game tells you when there is a new version.
+
+**Mac (macOS 12 or newer):** download the `Ledgefall-macOS` zip and open it, then move `Ledgefall` to Applications. The first time, macOS blocks it because Apple has not checked the game. Open it once and close the warning, then go to System Settings > Privacy & Security, scroll down and choose **Open Anyway**.
 
 | | Controller | Keyboard, left hand | Keyboard, right hand |
 |---|---|---|---|

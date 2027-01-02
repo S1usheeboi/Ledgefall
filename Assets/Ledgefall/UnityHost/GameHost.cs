@@ -217,7 +217,8 @@ namespace Ledgefall.UnityHost
             }
         }
 
-        public string InstallFolder => Application.isEditor ? null : Path.GetDirectoryName(Application.dataPath);
+        public bool CanSelfUpdate => Application.platform == RuntimePlatform.WindowsPlayer;
+        public string InstallFolder => Application.platform != RuntimePlatform.WindowsPlayer ? null : Path.GetDirectoryName(Application.dataPath);
         public string Performance { get; private set; } = "";
         private int _perfFrames;
         private float _perfTime, _perfWorst;

@@ -23,6 +23,7 @@
 | QA-001 | MEDIUM | Input | Fixed, retested | Quick taps were lost on screens faster than 60 Hz |
 | QA-003 | LOW | Interface | Fixed, retested | Performance display covered the footer; tall fighters covered their name on the title screen |
 | SEC-017 | INFORMATIONAL | Fighter Hub | Accepted | Points and unlocks are in the local save and can be edited; they give no advantage over others, have no money value and are not ranked |
+| SEC-018 | LOW | Distribution | Open, documented | The Mac app has no Apple Developer ID and is not notarised, so macOS warns players; checksums and their signature are published beside it |
 | QA-004 | HIGH | Input | Fixed, retested | A controller could stop moving its fighter after a dropout, a focus change, or beside a ghost device |
 | QA-002 | LOW | Balance | Open, documented | Win rates in CPU matches: 39-60% at level 9, 27-74% at level 4 |
 

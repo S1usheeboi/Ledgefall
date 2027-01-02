@@ -15,13 +15,16 @@ namespace Ledgefall.Client
     /// </summary>
     public sealed class UpdateService
     {
-        public const string AssetPrefix = "Ledgefall-Windows-x64-", SumsAsset = "SHA256SUMS.txt", SignatureAsset = "SHA256SUMS.txt.sig";
+        public const string AssetPrefix = "Ledgefall-Windows-x64-", MacAssetPrefix = "Ledgefall-macOS-", SumsAsset = "SHA256SUMS.txt", SignatureAsset = "SHA256SUMS.txt.sig";
         private const long MaxDownload = 1024L * 1024 * 1024;
         private readonly HttpClient _http;
         private readonly string _repo, _folder;
         private readonly SemVer _installed;
         private readonly string _modulus, _exponent;
         private string _zipUrl, _zipName, _sumsUrl, _signatureUrl;
+
+        /// <summary>False where the game cannot replace itself, as on a Mac. Players are then sent to the release page.</summary>
+        public bool SelfInstall = true;
 
         public volatile UpdateState State;
         public string Message { get; private set; } = "";
@@ -89,11 +92,11 @@ namespace Ledgefall.Client
                     else if (name == _zipName) _zipUrl = url;
                 }
             // Without a signature nothing proves who made the release, so only the release page is offered.
-            Message = !CanInstall ? "Version " + LatestVersion + " must be downloaded from its release page." : "Version " + LatestVersion + " is available.";
+            Message = !SelfInstall ? "Version " + LatestVersion + " is on the release page." : !CanInstall ? "Version " + LatestVersion + " must be downloaded from its release page." : "Version " + LatestVersion + " is available.";
             State = UpdateState.Available;
         }
 
-        public bool CanInstall => _zipUrl != null && _sumsUrl != null && _signatureUrl != null && _modulus.Length > 0;
+        public bool CanInstall => SelfInstall && _zipUrl != null && _sumsUrl != null && _signatureUrl != null && _modulus.Length > 0;
 
         public Task DownloadAsync() => Guard(async () =>
         {
